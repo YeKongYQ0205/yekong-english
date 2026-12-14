@@ -25,11 +25,17 @@ import androidx.compose.ui.unit.sp
 import io.github.wordbar.di.AppContainer
 import io.github.wordbar.engine.WordPlaybackCoordinator
 import io.github.wordbar.model.Accent
+import io.github.wordbar.model.DisplayMode
 import io.github.wordbar.model.DisplaySettings
 import io.github.wordbar.model.PlaybackSnapshot
 import io.github.wordbar.model.PlayOrder
 import io.github.wordbar.model.WordEntry
 import io.github.wordbar.model.definition
+import io.github.wordbar.overlay.MeaningReveal
+import io.github.wordbar.overlay.forSession
+import io.github.wordbar.overlay.reveal
+import io.github.wordbar.overlay.withReveal
+import io.github.wordbar.ui.components.SegmentedRow
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -168,6 +174,21 @@ internal fun ListeningOptions(
                 val id = settings.plans.all[index].id
                 update { it.copy(plans = it.plans.select(id)) }
             }
+            Text("切词方式", modifier = Modifier.padding(bottom = 8.dp))
+            SegmentedRow(
+                options = DisplayMode.entries.map { it to it.label },
+                selected = settings.forSession(muted).displayMode,
+                enabled = !muted,
+            ) { mode -> update { it.copy(displayMode = mode) } }
+            if (muted) {
+                Text("静音中，按定时切词", modifier = Modifier.padding(top = 4.dp),
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            Text("中文释义", modifier = Modifier.padding(top = 16.dp, bottom = 8.dp))
+            SegmentedRow(
+                options = MeaningReveal.entries.map { it to it.label },
+                selected = settings.reveal,
+            ) { reveal -> update { it.withReveal(reveal) } }
             val orders = listOf(PlayOrder.SEQ to "顺序", PlayOrder.RAND to "随机")
             OptionMenu("播放顺序", orders.first { it.first == settings.playOrder }.second,
                 orders.map { it.second }) { index ->

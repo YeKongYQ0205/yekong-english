@@ -26,8 +26,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -68,7 +66,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
@@ -88,6 +85,7 @@ import io.github.wordbar.overlay.reveal
 import io.github.wordbar.model.ThemePreset
 import io.github.wordbar.overlay.ui.FloatingBarContent
 import io.github.wordbar.system.PermissionHelper
+import io.github.wordbar.ui.components.SegmentedRow
 import io.github.wordbar.ui.components.bounceClickable
 import io.github.wordbar.ui.theme.ThemePalette
 import kotlinx.coroutines.launch
@@ -236,6 +234,7 @@ fun SettingsScreen(
                         },
                         update = ::update,
                         open = onOpenPage,
+                        profilePhoto = container.profilePhoto,
                         profile = { showProfile = true },
                         pinWidget = onPinWidgetClick,
                         about = { showAbout = true },
@@ -591,51 +590,6 @@ internal fun SettingsDivider() {
         thickness = 0.5.dp,
         color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f),
     )
-}
-
-@Composable
-private fun <T> SegmentedRow(
-    options: List<Pair<T, String>>,
-    selected: T,
-    onSelect: (T) -> Unit,
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
-            .selectableGroup()
-            .background(MaterialTheme.colorScheme.surfaceVariant)
-            .padding(3.dp),
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
-    ) {
-        options.forEach { (value, label) ->
-            val isSelected = value == selected
-            Box(
-                modifier = Modifier
-                    .weight(1f)
-                    .clip(RoundedCornerShape(11.dp))
-                    .background(
-                        if (isSelected) MaterialTheme.colorScheme.surface else Color.Transparent,
-                    )
-                    .selectable(selected = isSelected, role = Role.RadioButton, onClick = { onSelect(value) })
-                    .heightIn(min = 48.dp)
-                    .padding(vertical = 8.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    text = label,
-                    style = MaterialTheme.typography.labelLarge,
-                    textAlign = TextAlign.Center,
-                    fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
-                    color = if (isSelected) {
-                        MaterialTheme.colorScheme.primary
-                    } else {
-                        MaterialTheme.colorScheme.onSurfaceVariant
-                    },
-                )
-            }
-        }
-    }
 }
 
 @Composable

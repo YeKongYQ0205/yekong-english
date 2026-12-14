@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
@@ -27,12 +28,14 @@ import io.github.wordbar.model.PlayOrder
 import io.github.wordbar.model.ThemeMode
 import io.github.wordbar.overlay.*
 import io.github.wordbar.overlay.ui.StayControlRow
+import io.github.wordbar.ui.components.BounceSurface
+import io.github.wordbar.ui.profile.ProfileAvatar
+import io.github.wordbar.ui.profile.ProfilePhoto
 
 private enum class Choice(val title: String) {
     MODE("切词方式"), REVEAL("中文释义"), THEME("主题模式"), DISPLAY("界面显示")
 }
 
-private val modes = listOf(DisplayMode.FOLLOW to "跟读", DisplayMode.FLASH to "定时", DisplayMode.MANUAL to "手动")
 private val themes = listOf(ThemeMode.SYSTEM to "跟随系统", ThemeMode.LIGHT to "浅色", ThemeMode.DARK to "深色")
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -45,6 +48,7 @@ internal fun SettingsIndex(
     onShowOverlay: (Boolean) -> Unit,
     update: ((DisplaySettings) -> DisplaySettings) -> Unit,
     open: (SettingsPage) -> Unit,
+    profilePhoto: ProfilePhoto,
     profile: () -> Unit,
     pinWidget: (() -> Unit)?,
     about: () -> Unit,
@@ -53,9 +57,10 @@ internal fun SettingsIndex(
     // 摘要按当前会话显示临时静音后的效果，保存时仍使用用户的原始设置。
     val effective = settings.forSession(muted)
     val stay = effective.activeStay
-    val mode = modes.first { it.first == effective.displayMode }.second
+    val mode = effective.displayMode.label
     val theme = themes.first { it.first == settings.themeMode }.second
     val accent = if (settings.accent == Accent.US) "美音" else "英音"
+    ProfileCard(profilePhoto, settings.userNickname, profile)
     SettingsGroupCard("学习与播放", compact = true) {
         if (muted) {
             IndexRow("静音刷词", "解除静音", onUnmute)
@@ -89,12 +94,10 @@ internal fun SettingsIndex(
         IndexRow("动画与手势", settings.animation.label) { open(SettingsPage.MOTION) }
     }
     SettingsGroupCard("系统与数据", compact = true) {
-        IndexRow("个人信息", settings.userNickname, profile)
         if (pinWidget != null) {
-            SettingsDivider()
             IndexRow("添加桌面小组件", action = pinWidget)
+            SettingsDivider()
         }
-        SettingsDivider()
         IndexRow("后台运行与权限") { open(SettingsPage.SYSTEM) }
         SettingsDivider()
         IndexRow("备份与恢复") { open(SettingsPage.DATA) }
@@ -115,13 +118,13 @@ internal fun SettingsIndex(
                             Text("静音期间按时换词，解除静音后恢复原切词方式。")
                         } else {
                             Column(Modifier.selectableGroup()) {
-                                modes.forEach { (value, label) ->
+                                DisplayMode.entries.forEach { value ->
                                     val hint = when (value) {
                                         DisplayMode.FOLLOW -> if (settings.autoSpeak) "读完后停留，再切换下一词" else "关闭自动朗读时，按每词停留时间切换"
                                         DisplayMode.FLASH -> "停留时间结束且朗读完成后切换"
                                         DisplayMode.MANUAL -> "自行切换上一词或下一词"
                                     }
-                                    ChoiceRow(label, hint, settings.displayMode == value) {
+                                    ChoiceRow(value.label, hint, settings.displayMode == value) {
                                         update { it.copy(displayMode = value) }
                                     }
                                 }
@@ -164,6 +167,26 @@ internal fun SettingsIndex(
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun ProfileCard(photo: ProfilePhoto, nickname: String, onClick: () -> Unit) {
+    BounceSurface(onClick = onClick, shape = RoundedCornerShape(20.dp), pressedScale = 0.98f) {
+        Row(
+            Modifier.fillMaxWidth().padding(16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            ProfileAvatar(photo, nickname, Modifier.size(52.dp))
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(nickname, fontSize = 18.sp, fontWeight = FontWeight.SemiBold,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text("编辑个人资料", fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, Modifier.size(20.dp),
+                tint = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }

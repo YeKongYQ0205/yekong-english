@@ -1,7 +1,7 @@
 package io.github.wordbar.model
 
-enum class DisplayMode {
-    FOLLOW, FLASH, MANUAL;
+enum class DisplayMode(val label: String) {
+    FOLLOW("跟读"), FLASH("定时"), MANUAL("手动");
 
     companion object {
         // 旧版滚动模式已合并到跟读，未知值也按跟读处理。
