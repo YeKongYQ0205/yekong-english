@@ -23,7 +23,7 @@
 在项目根目录执行下列命令。macOS 和 Linux 可将 `.\gradlew.bat` 换成 `sh ./gradlew`，将 `python` 换成 `python3`。
 
 ```powershell
-python -B -m unittest tools/test_build_dict_db.py -v
+python -B -m unittest discover -s tools -v
 .\gradlew.bat testDebugUnitTest testReleaseUnitTest
 .\gradlew.bat lintDebug lintRelease
 .\gradlew.bat assembleDebug
@@ -32,6 +32,8 @@ python -B -m unittest tools/test_build_dict_db.py -v
 词库测试使用 Python 3.12 标准库。两个构建都直接打包[预装数据库](app/src/main/assets/databases/word_catalog.db)，单独构建 APK 无需 Python 或重新下载词书。调试包生成在 `app/build/outputs/apk/debug/app-debug.apk`。
 
 运行设备测试时，只连接空白模拟器或专用测试机。先用 `.\gradlew.bat installDebug` 安装「夜空英语·测试」，在设备的系统设置中允许该应用显示在其他应用上层，再运行 `.\gradlew.bat connectedDebugAndroidTest`。该任务会安装和卸载测试应用。核对测试报告中的通过和跳过数量，未授权悬浮窗时对应测试会跳过。
+
+[数据库约束测试](tools/test_user_database.py)在内存 SQLite 中执行最新的 Room 建表语句，检查分书联合主键和全局学习日期索引。[BookRecordTest](app/src/androidTest/java/io/github/wordbar/data/BookRecordTest.kt)在设备上调用实际的 Room DAO，检查同一单词和同一天的记录能否按词书独立更新，以及清除待关联记录时能否保留分书数据。
 
 ## 签名与验收
 
@@ -78,13 +80,22 @@ Get-FileHash -Algorithm SHA256 -LiteralPath $apk
 - 检查跟读、手动切词、锁屏媒体控制、悬浮条和桌面小组件。确保静音后台轮播不会记为已学。
 - 验证加密备份、错误密码、智能合并、覆盖恢复和覆盖前的本机备份。升级时用上一正式包验证覆盖安装，核对学习记录、收藏、设置和导入词书。
 
-## 自动化发布
+## 选择发布方式
 
-[Android CI](.github/workflows/ci.yml)检查词库、调试版单元测试和 Lint，并生成调试包。[正式发布工作流](.github/workflows/release.yml)由推送 `v*` 标签触发，具备创建 GitHub Release 的权限。
+[Android CI](.github/workflows/ci.yml)在推送到 `main`、`feat/**` 或向 `main` 提交拉取请求时运行，检查单元测试、词库、Room 结构和 Lint，并生成调试包。创建版本标签不会启动云端签名。每个新版本只选择以下一种发布方式。
 
-使用自动发布时，在 Actions Secrets 中配置密钥库的 Base64 内容 `WORDBAR_KEYSTORE_BASE64`，以及上表的两个密码和密钥别名。工作流会在临时目录还原密钥库，签名步骤结束时删除该文件。
+### 本机签名发布
 
-工作流运行词库测试、Release 单元测试和 Lint，再构建并验签。只有标签与构建版本名相同、证书指纹与首发证书一致、APK 内的词库与仓库资源逐字节相同时，才会发布 APK 和校验文件。
+1. 按上文构建并验收正式包，将相同源码提交到 `main`，确认 Android CI 通过。
+2. 在 GitHub Releases 创建草稿，为已验证的提交创建与 `versionName` 相同的新标签。填写更新说明，上传正式 APK 和对应的 `.sha256` 文件。
+3. 核对提交、文件名和校验值后发布。此路径无需配置 Actions Secrets，密钥库和混淆映射留在本机。
+
+### 在 GitHub Actions 中签名发布
+
+1. 在仓库的 Actions Secrets 配置密钥库的 Base64 内容 `WORDBAR_KEYSTORE_BASE64`、`WORDBAR_STORE_PASSWORD`、`WORDBAR_KEY_ALIAS` 和 `WORDBAR_KEY_PASSWORD`。
+2. 确认新版本的代码和文档已合入 `main` 且 Android CI 通过。打开 [Release APK](.github/workflows/release.yml)，在 Actions 中选择 **Run workflow**，选中 `main`，填写与 `versionName` 一致的新版本名（如 `v1.2`）。由工作流创建标签，请勿提前打标签。
+3. 确认后执行。工作流先检查版本格式、标签是否已存在以及签名配置是否齐全，随后运行测试、Lint 和词库检查。密钥库只在签名步骤临时还原，步骤结束后删除。
+4. 安装包版本、首发证书和内置词库全部通过核验后，工作流会在本次构建的提交上创建标签并公开发布 APK 和校验文件。发布后请核对下载文件并补充本次更新说明。
 
 ## 维护词库与数据兼容性
 
