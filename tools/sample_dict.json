@@ -1,0 +1,66 @@
+{
+  "books": [
+    {
+      "key": "CET4",
+      "name": "大学英语四级（示例）",
+      "words": [
+        {"word": "abruptly", "us": "əˈbrʌptli", "uk": "əˈbrʌptli", "trans": [{"pos": "adv", "tran": "突然地；唐突地", "focus": ["突然地"]}]},
+        {"word": "absorb", "us": "əbˈzɔːrb", "uk": "əbˈzɔːb", "trans": [{"pos": "v", "tran": "吸收；理解；吸引全部注意力", "focus": ["吸收", "理解"]}]},
+        {"word": "academic", "us": "ˌækəˈdemɪk", "uk": "ˌækəˈdemɪk", "trans": [{"pos": "adj", "tran": "学术的；学院的", "focus": ["学术的"]}, {"pos": "n", "tran": "学者", "focus": ["学者"]}]},
+        {"word": "access", "us": "ˈækses", "uk": "ˈækses", "trans": [{"pos": "n", "tran": "通道；使用权", "focus": ["使用权"]}, {"pos": "v", "tran": "获取；访问", "focus": ["访问"]}]},
+        {"word": "accomplish", "us": "əˈkɑːmplɪʃ", "uk": "əˈkʌmplɪʃ", "trans": [{"pos": "v", "tran": "完成；实现", "focus": ["完成"]}]},
+        {"word": "accurate", "us": "ˈækjərət", "uk": "ˈækjərət", "trans": [{"pos": "adj", "tran": "精确的；准确的", "focus": ["准确的"]}]},
+        {"word": "adapt", "us": "əˈdæpt", "uk": "əˈdæpt", "trans": [{"pos": "v", "tran": "适应；改编", "focus": ["适应", "改编"]}]},
+        {"word": "adequate", "us": "ˈædɪkwət", "uk": "ˈædɪkwət", "trans": [{"pos": "adj", "tran": "足够的；胜任的", "focus": ["足够的"]}]},
+        {"word": "advocate", "us": "ˈædvəkeɪt", "uk": "ˈædvəkeɪt", "trans": [{"pos": "v", "tran": "提倡；拥护", "focus": ["提倡"]}, {"pos": "n", "tran": "倡导者", "focus": ["倡导者"]}]},
+        {"word": "allocate", "us": "ˈæləkeɪt", "uk": "ˈæləkeɪt", "trans": [{"pos": "v", "tran": "分配；拨出", "focus": ["分配"]}]},
+        {"word": "ambiguous", "us": "æmˈbɪɡjuəs", "uk": "æmˈbɪɡjuəs", "trans": [{"pos": "adj", "tran": "模棱两可的；含糊的", "focus": ["模棱两可的"]}]},
+        {"word": "anticipate", "us": "ænˈtɪsɪpeɪt", "uk": "ænˈtɪsɪpeɪt", "trans": [{"pos": "v", "tran": "预期；预料；期盼", "focus": ["预期"]}]},
+        {"word": "apparent", "us": "əˈpærənt", "uk": "əˈpærənt", "trans": [{"pos": "adj", "tran": "显而易见的；表面上的", "focus": ["显而易见的", "表面上的"]}]},
+        {"word": "arbitrary", "us": "ˈɑːrbətreri", "uk": "ˈɑːbɪtrəri", "trans": [{"pos": "adj", "tran": "任意的；武断的", "focus": ["任意的", "武断的"]}]},
+        {"word": "assess", "us": "əˈses", "uk": "əˈses", "trans": [{"pos": "v", "tran": "评估；估算", "focus": ["评估"]}]},
+        {"word": "attribute", "us": "əˈtrɪbjuːt", "uk": "əˈtrɪbjuːt", "trans": [{"pos": "v", "tran": "归因于", "focus": ["归因于"]}, {"pos": "n", "tran": "属性；特征", "focus": ["属性"]}]},
+        {"word": "benchmark", "us": "ˈbentʃmɑːrk", "uk": "ˈbentʃmɑːk", "trans": [{"pos": "n", "tran": "基准；标准", "focus": ["基准"]}, {"pos": "v", "tran": "做基准测试"}]},
+        {"word": "brief", "us": "briːf", "uk": "briːf", "trans": [{"pos": "adj", "tran": "简短的；短暂的", "focus": ["简短的"]}, {"pos": "n", "tran": "摘要", "focus": ["摘要"]}]},
+        {"word": "capable", "us": "ˈkeɪpəbl", "uk": "ˈkeɪpəbl", "trans": [{"pos": "adj", "tran": "有能力的；能干的", "focus": ["有能力的"]}]},
+        {"word": "catalyst", "us": "ˈkætəlɪst", "uk": "ˈkætəlɪst", "trans": [{"pos": "n", "tran": "催化剂；促使变化的人或事", "focus": ["催化剂"]}]},
+        {"word": "clarify", "us": "ˈklærəfaɪ", "uk": "ˈklærəfaɪ", "trans": [{"pos": "v", "tran": "澄清；阐明", "focus": ["阐明"]}]},
+        {"word": "coherent", "us": "koʊˈhɪrənt", "uk": "kəʊˈhɪərənt", "trans": [{"pos": "adj", "tran": "连贯的；条理清楚的", "focus": ["连贯的"]}]},
+        {"word": "collaborate", "us": "kəˈlæbəreɪt", "uk": "kəˈlæbəreɪt", "trans": [{"pos": "v", "tran": "合作；协作", "focus": ["合作"]}]},
+        {"word": "comprehensive", "us": "ˌkɑːmprɪˈhensɪv", "uk": "ˌkɒmprɪˈhensɪv", "trans": [{"pos": "adj", "tran": "全面的；综合的", "focus": ["全面的"]}]},
+        {"word": "concise", "us": "kənˈsaɪs", "uk": "kənˈsaɪs", "trans": [{"pos": "adj", "tran": "简明的；简洁的", "focus": ["简洁的"]}]}
+      ]
+    },
+    {
+      "key": "CET6",
+      "name": "大学英语六级（示例）",
+      "words": [
+        {"word": "consistent", "us": "kənˈsɪstənt", "uk": "kənˈsɪstənt", "trans": [{"pos": "adj", "tran": "一致的；持之以恒的", "focus": ["一致的", "持之以恒的"]}]},
+        {"word": "constraint", "us": "kənˈstreɪnt", "uk": "kənˈstreɪnt", "trans": [{"pos": "n", "tran": "限制；约束", "focus": ["约束"]}]},
+        {"word": "contemporary", "us": "kənˈtempəreri", "uk": "kənˈtempərəri", "trans": [{"pos": "adj", "tran": "当代的；同时代的", "focus": ["当代的"]}]},
+        {"word": "crucial", "us": "ˈkruːʃl", "uk": "ˈkruːʃl", "trans": [{"pos": "adj", "tran": "至关重要的；决定性的", "focus": ["至关重要的"]}]},
+        {"word": "dedicate", "us": "ˈdedɪkeɪt", "uk": "ˈdedɪkeɪt", "trans": [{"pos": "v", "tran": "致力于；奉献", "focus": ["致力于"]}]},
+        {"word": "deliberate", "us": "dɪˈlɪbərət", "uk": "dɪˈlɪbərət", "trans": [{"pos": "adj", "tran": "故意的；深思熟虑的", "focus": ["故意的", "深思熟虑的"]}, {"pos": "v", "tran": "仔细考虑"}]},
+        {"word": "derive", "us": "dɪˈraɪv", "uk": "dɪˈraɪv", "trans": [{"pos": "v", "tran": "源于；获得；推导", "focus": ["源于", "获得"]}]},
+        {"word": "diminish", "us": "dɪˈmɪnɪʃ", "uk": "dɪˈmɪnɪʃ", "trans": [{"pos": "v", "tran": "减少；削弱", "focus": ["减少", "削弱"]}]},
+        {"word": "diverse", "us": "daɪˈvɜːrs", "uk": "daɪˈvɜːs", "trans": [{"pos": "adj", "tran": "多样的；不同的", "focus": ["多样的"]}]},
+        {"word": "elaborate", "us": "ɪˈlæbərət", "uk": "ɪˈlæbərət", "trans": [{"pos": "adj", "tran": "精心的；详尽的", "focus": ["详尽的"]}, {"pos": "v", "tran": "详细阐述", "focus": ["详细阐述"]}]},
+        {"word": "emerge", "us": "ɪˈmɜːrdʒ", "uk": "ɪˈmɜːdʒ", "trans": [{"pos": "v", "tran": "出现；浮现", "focus": ["浮现"]}]},
+        {"word": "enhance", "us": "ɪnˈhæns", "uk": "ɪnˈhɑːns", "trans": [{"pos": "v", "tran": "提升；增强", "focus": ["提升"]}]},
+        {"word": "equivalent", "us": "ɪˈkwɪvələnt", "uk": "ɪˈkwɪvələnt", "trans": [{"pos": "adj", "tran": "等价的；相当的", "focus": ["相当的"]}, {"pos": "n", "tran": "等价物", "focus": ["等价物"]}]},
+        {"word": "evaluate", "us": "ɪˈvæljueɪt", "uk": "ɪˈvæljueɪt", "trans": [{"pos": "v", "tran": "评价；评估", "focus": ["评估"]}]},
+        {"word": "explicit", "us": "ɪkˈsplɪsɪt", "uk": "ɪkˈsplɪsɪt", "trans": [{"pos": "adj", "tran": "明确的；清楚的", "focus": ["明确的"]}]},
+        {"word": "feasible", "us": "ˈfiːzəbl", "uk": "ˈfiːzəbl", "trans": [{"pos": "adj", "tran": "可行的；行得通的", "focus": ["可行的"]}]},
+        {"word": "fluctuate", "us": "ˈflʌktʃueɪt", "uk": "ˈflʌktʃueɪt", "trans": [{"pos": "v", "tran": "波动；起伏", "focus": ["波动"]}]},
+        {"word": "foster", "us": "ˈfɔːstər", "uk": "ˈfɒstə", "trans": [{"pos": "v", "tran": "培养；促进", "focus": ["培养", "促进"]}]},
+        {"word": "immerse", "us": "ɪˈmɜːrs", "uk": "ɪˈmɜːs", "trans": [{"pos": "v", "tran": "沉浸；使专心于", "focus": ["沉浸"]}]},
+        {"word": "incentive", "us": "ɪnˈsentɪv", "uk": "ɪnˈsentɪv", "trans": [{"pos": "n", "tran": "激励；动机", "focus": ["激励"]}]},
+        {"word": "inevitable", "us": "ɪnˈevɪtəbl", "uk": "ɪnˈevɪtəbl", "trans": [{"pos": "adj", "tran": "不可避免的；必然的", "focus": ["不可避免的"]}]},
+        {"word": "intuitive", "us": "ɪnˈtuːɪtɪv", "uk": "ɪnˈtjuːɪtɪv", "trans": [{"pos": "adj", "tran": "直观的；凭直觉的", "focus": ["直观的", "凭直觉的"]}]},
+        {"word": "persist", "us": "pərˈsɪst", "uk": "pəˈsɪst", "trans": [{"pos": "v", "tran": "坚持；持续存在", "focus": ["坚持", "持续存在"]}]},
+        {"word": "resilient", "us": "rɪˈzɪliənt", "uk": "rɪˈzɪliənt", "trans": [{"pos": "adj", "tran": "有韧性的；能迅速恢复的", "focus": ["有韧性的", "能迅速恢复的"]}]},
+        {"word": "versatile", "us": "ˈvɜːrsətl", "uk": "ˈvɜːsətaɪl", "trans": [{"pos": "adj", "tran": "多才多艺的；多用途的", "focus": ["多才多艺的", "多用途的"]}]}
+      ]
+    }
+  ]
+}

@@ -1,0 +1,384 @@
+{
+  "formatVersion": 1,
+  "database": {
+    "version": 2,
+    "identityHash": "36ba74e81de3fcb227ecf0a1cc28e74d",
+    "entities": [
+      {
+        "tableName": "word_progress",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`word_lower` TEXT NOT NULL, `learned_date` TEXT, `learned_millis` INTEGER NOT NULL, `last_reviewed_millis` INTEGER NOT NULL, `seen_count` INTEGER NOT NULL, PRIMARY KEY(`word_lower`))",
+        "fields": [
+          {
+            "fieldPath": "wordLower",
+            "columnName": "word_lower",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "learnedDate",
+            "columnName": "learned_date",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "learnedMillis",
+            "columnName": "learned_millis",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "lastReviewedMillis",
+            "columnName": "last_reviewed_millis",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "seenCount",
+            "columnName": "seen_count",
+            "affinity": "INTEGER",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "word_lower"
+          ]
+        },
+        "indices": [
+          {
+            "name": "idx_progress_learned_date",
+            "unique": false,
+            "columnNames": [
+              "learned_date"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `idx_progress_learned_date` ON `${TABLE_NAME}` (`learned_date`)"
+          }
+        ]
+      },
+      {
+        "tableName": "daily_stats",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`date_key` TEXT NOT NULL, `learned_count` INTEGER NOT NULL, `reviewed_count` INTEGER NOT NULL, `study_seconds` INTEGER NOT NULL, `shown_count` INTEGER NOT NULL, PRIMARY KEY(`date_key`))",
+        "fields": [
+          {
+            "fieldPath": "dateKey",
+            "columnName": "date_key",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "learnedCount",
+            "columnName": "learned_count",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "reviewedCount",
+            "columnName": "reviewed_count",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "studySeconds",
+            "columnName": "study_seconds",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "shownCount",
+            "columnName": "shown_count",
+            "affinity": "INTEGER",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "date_key"
+          ]
+        }
+      },
+      {
+        "tableName": "wordbooks",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` TEXT NOT NULL, `name` TEXT NOT NULL, `is_default` INTEGER NOT NULL, `created_millis` INTEGER NOT NULL, `sort_order` INTEGER NOT NULL, PRIMARY KEY(`id`))",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "name",
+            "columnName": "name",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "isDefault",
+            "columnName": "is_default",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "createdMillis",
+            "columnName": "created_millis",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "sortOrder",
+            "columnName": "sort_order",
+            "affinity": "INTEGER",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "id"
+          ]
+        }
+      },
+      {
+        "tableName": "wordbook_entries",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`book_id` TEXT NOT NULL, `word_lower` TEXT NOT NULL, `added_millis` INTEGER NOT NULL, PRIMARY KEY(`book_id`, `word_lower`), FOREIGN KEY(`book_id`) REFERENCES `wordbooks`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
+        "fields": [
+          {
+            "fieldPath": "bookId",
+            "columnName": "book_id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "wordLower",
+            "columnName": "word_lower",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "addedMillis",
+            "columnName": "added_millis",
+            "affinity": "INTEGER",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "book_id",
+            "word_lower"
+          ]
+        },
+        "indices": [
+          {
+            "name": "idx_wb_entries_word",
+            "unique": false,
+            "columnNames": [
+              "word_lower"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `idx_wb_entries_word` ON `${TABLE_NAME}` (`word_lower`)"
+          },
+          {
+            "name": "idx_wb_entries_book_added",
+            "unique": false,
+            "columnNames": [
+              "book_id",
+              "added_millis"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `idx_wb_entries_book_added` ON `${TABLE_NAME}` (`book_id`, `added_millis`)"
+          }
+        ],
+        "foreignKeys": [
+          {
+            "table": "wordbooks",
+            "onDelete": "CASCADE",
+            "onUpdate": "NO ACTION",
+            "columns": [
+              "book_id"
+            ],
+            "referencedColumns": [
+              "id"
+            ]
+          }
+        ]
+      },
+      {
+        "tableName": "search_history",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`word_lower` TEXT NOT NULL, `display_word` TEXT NOT NULL, `searched_millis` INTEGER NOT NULL, PRIMARY KEY(`word_lower`))",
+        "fields": [
+          {
+            "fieldPath": "wordLower",
+            "columnName": "word_lower",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "displayWord",
+            "columnName": "display_word",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "searchedMillis",
+            "columnName": "searched_millis",
+            "affinity": "INTEGER",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "word_lower"
+          ]
+        },
+        "indices": [
+          {
+            "name": "idx_search_history_time",
+            "unique": false,
+            "columnNames": [
+              "searched_millis"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `idx_search_history_time` ON `${TABLE_NAME}` (`searched_millis`)"
+          }
+        ]
+      },
+      {
+        "tableName": "custom_books",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`dict_key` TEXT NOT NULL, `name` TEXT NOT NULL, `word_count` INTEGER NOT NULL, `created_millis` INTEGER NOT NULL, PRIMARY KEY(`dict_key`))",
+        "fields": [
+          {
+            "fieldPath": "dictKey",
+            "columnName": "dict_key",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "name",
+            "columnName": "name",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "wordCount",
+            "columnName": "word_count",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "createdMillis",
+            "columnName": "created_millis",
+            "affinity": "INTEGER",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "dict_key"
+          ]
+        }
+      },
+      {
+        "tableName": "custom_words",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `dict_key` TEXT NOT NULL, `seq_index` INTEGER NOT NULL, `word` TEXT NOT NULL, `word_lower` TEXT NOT NULL, `us_phonetic` TEXT NOT NULL, `uk_phonetic` TEXT NOT NULL, `trans_json` TEXT NOT NULL, `sents_json` TEXT NOT NULL, `exams_json` TEXT NOT NULL)",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "dictKey",
+            "columnName": "dict_key",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "seqIndex",
+            "columnName": "seq_index",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "word",
+            "columnName": "word",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "wordLower",
+            "columnName": "word_lower",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "usPhonetic",
+            "columnName": "us_phonetic",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "ukPhonetic",
+            "columnName": "uk_phonetic",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "transJson",
+            "columnName": "trans_json",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "sentsJson",
+            "columnName": "sents_json",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "examsJson",
+            "columnName": "exams_json",
+            "affinity": "TEXT",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": true,
+          "columnNames": [
+            "id"
+          ]
+        },
+        "indices": [
+          {
+            "name": "idx_custom_dict_seq",
+            "unique": false,
+            "columnNames": [
+              "dict_key",
+              "seq_index"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `idx_custom_dict_seq` ON `${TABLE_NAME}` (`dict_key`, `seq_index`)"
+          },
+          {
+            "name": "idx_custom_word_lower",
+            "unique": false,
+            "columnNames": [
+              "word_lower"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `idx_custom_word_lower` ON `${TABLE_NAME}` (`word_lower`)"
+          }
+        ]
+      }
+    ],
+    "setupQueries": [
+      "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '36ba74e81de3fcb227ecf0a1cc28e74d')"
+    ]
+  }
+}

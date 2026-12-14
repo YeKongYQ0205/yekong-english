@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 调试版使用独立名称，便于与正式版区分。 -->
+<resources>
+    <string name="app_name">夜空英语·测试</string>
+</resources>

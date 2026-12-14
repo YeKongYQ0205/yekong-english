@@ -1,0 +1,20 @@
+<!-- 应用名称、通知渠道和桌面入口等由系统读取的文案。 -->
+<resources>
+    <string name="app_name">夜空英语</string>
+    <string name="channel_overlay_name">随身听播放控制</string>
+    <string name="channel_overlay_desc">在通知栏暂停、继续和切词。</string>
+    <string name="channel_reminder_name">开机恢复提醒</string>
+    <string name="channel_reminder_desc">设备重启后提醒继续学习。</string>
+    <string name="widget_compact_label">夜空英语 · 4x1 词条</string>
+    <string name="widget_card_label">夜空英语 · 4x2 卡片</string>
+    <string name="widget_add_hint">请长按桌面空白处添加「%1$s」小组件</string>
+    <string name="restore_overlay">恢复悬浮条</string>
+    <string name="widget_compact_desc">4x1 紧凑条形单词卡片，轻点朗读、切词与收藏</string>
+    <string name="widget_card_desc">4x2 标准单词卡片，含音标、释义与例句预览</string>
+    <string name="shortcut_toggle_short">开始或停止学习</string>
+    <string name="shortcut_toggle_long">开始或停止背单词</string>
+    <string name="shortcut_fav_short">生词本</string>
+    <string name="shortcut_fav_long">打开生词本</string>
+    <string name="shortcut_stats_short">学习统计</string>
+    <string name="shortcut_stats_long">查看今日学习与打卡统计</string>
+</resources>

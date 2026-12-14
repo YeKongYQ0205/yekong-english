@@ -1,0 +1,4 @@
+<!-- 系统窗口使用无操作栏的基础主题，页面配色由 Compose 控制。 -->
+<resources>
+    <style name="Theme.WordBar" parent="android:Theme.Material.Light.NoActionBar" />
+</resources>

@@ -1,0 +1,4 @@
+<!-- 在 108 dp 的自适应图标画布内居中放置 72 dp 的图案。 -->
+<inset xmlns:android="http://schemas.android.com/apk/res/android"
+    android:inset="16.666667%"
+    android:drawable="@drawable/ic_stat_wordbar" />

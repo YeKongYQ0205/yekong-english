@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 调试版快捷方式指向带 debug 后缀的应用包，避免打开正式版。 -->
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="toggle_overlay"
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher"
+        android:shortcutShortLabel="@string/shortcut_toggle_short"
+        android:shortcutLongLabel="@string/shortcut_toggle_long">
+        <intent
+            android:action="io.github.wordbar.SHORTCUT_TOGGLE_OVERLAY"
+            android:targetPackage="io.github.wordbar.debug"
+            android:targetClass="io.github.wordbar.ui.MainActivity" />
+    </shortcut>
+    <shortcut
+        android:shortcutId="open_favorites"
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher"
+        android:shortcutShortLabel="@string/shortcut_fav_short"
+        android:shortcutLongLabel="@string/shortcut_fav_long">
+        <intent
+            android:action="io.github.wordbar.SHORTCUT_FAVORITES"
+            android:targetPackage="io.github.wordbar.debug"
+            android:targetClass="io.github.wordbar.ui.MainActivity" />
+    </shortcut>
+    <shortcut
+        android:shortcutId="open_stats"
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher"
+        android:shortcutShortLabel="@string/shortcut_stats_short"
+        android:shortcutLongLabel="@string/shortcut_stats_long">
+        <intent
+            android:action="io.github.wordbar.SHORTCUT_STATS"
+            android:targetPackage="io.github.wordbar.debug"
+            android:targetClass="io.github.wordbar.ui.MainActivity" />
+    </shortcut>
+</shortcuts>

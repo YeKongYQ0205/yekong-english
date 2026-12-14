@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024" role="img" aria-labelledby="title">
+  <title id="title">夜空英语 · YQ 正圆体</title>
+  <rect width="1024" height="1024" fill="#FFFFFF"/>
+  <g fill="none" stroke="#000000" stroke-width="64" stroke-linecap="round" stroke-linejoin="round">
+    <path id="Y" d="M174 350L306 520L438 350M306 520V670"/>
+    <circle id="Q" cx="670" cy="510" r="166"/>
+    <path id="tail" d="M730 574L836 680"/>
+  </g>
+</svg>
