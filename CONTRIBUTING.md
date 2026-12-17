@@ -76,6 +76,7 @@ Get-FileHash -Algorithm SHA256 -LiteralPath $apk
 
 - 全新安装后，「设置 → 系统与数据 → 关于应用」显示目标版本。七本词书均可打开，词条数量与[用户指南](README.md#词书和学习记录)一致。
 - 在底部拖动切页，检查松手确认、滑出取消和快速切换。试用横屏搜索、从单词详情返回、收起随身听和关闭系统动画。见 [InteractionMotionTest](app/src/androidTest/java/io/github/wordbar/ui/InteractionMotionTest.kt) 和 [ReducedMotionTest](app/src/androidTest/java/io/github/wordbar/ui/ReducedMotionTest.kt)。
+- 在横屏和竖屏下关闭系统动画，反复打开「词库 → 换本词书」，确认能滚动到最后一本词书，且顶部「完成」和底部「导入本地词书」始终可见。
 - 在随身听的「播放设置」中连续选择「手动」和「点击揭晓」，确认面板保持打开。核对主设置、悬浮条及重启后的选中项。临时静音时仅禁用切词方式，解除静音后恢复原选择。
 - 点击主设置顶部卡片，验证更换头像、编辑长昵称、保存和取消操作。「系统与数据」中不再重复显示个人信息入口。相关界面测试见 [QuickSettingsUiTest](app/src/androidTest/java/io/github/wordbar/ui/QuickSettingsUiTest.kt)。
 - 检查跟读、手动切词、锁屏媒体控制、悬浮条和桌面小组件。确保静音后台轮播不会记为已学。
