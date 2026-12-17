@@ -1,16 +1,16 @@
-# 夜空英语 v1.1 构建与发布指南
+# 夜空英语 v1.2 构建与发布指南
 
 安装、使用和换机步骤见[用户指南](README.md)。本页供维护者复现构建、验证词库和核对发布文件。
 
 ## 发布标识
 
-| 项目 | v1.1 的取值 |
+| 项目 | v1.2 的取值 |
 | --- | --- |
 | 应用名称与应用 ID | 夜空英语 · `io.github.wordbar` |
-| 版本名与 Git 标签 | `v1.1` |
-| Android 版本码 | `8` |
+| 版本名与 Git 标签 | `v1.2` |
+| Android 版本码 | `9` |
 | 最低系统 / 目标 API / 编译 API | Android 8.0（API 26） / 35 / 36 |
-| 安装包和校验文件 | `wordbar-v1.1.apk`、`wordbar-v1.1.apk.sha256` |
+| 安装包和校验文件 | `yekong-english-v1.2.apk`、`yekong-english-v1.2.apk.sha256` |
 
 [应用构建配置](app/build.gradle.kts)中的 `versionName` 已含前缀 `v`。设置页和「关于应用」都读取 `BuildConfig.VERSION_NAME`。创建标签或命名文件时，直接使用完整版本名。后续发布需递增 `versionCode`，同时更新版本名、标签和文档。
 
@@ -68,13 +68,14 @@ Get-FileHash -Algorithm SHA256 -LiteralPath $apk
 
 | 文件 | 用途 |
 | --- | --- |
-| `release/wordbar-v1.1.apk` | 将验签通过的 `app-release.apk` 复制到此处，供用户安装。 |
-| `release/wordbar-v1.1.apk.sha256` | 记录最终文件的 SHA-256 和文件名，随 APK 提供。 |
-| `release/internal/wordbar-v1.1-mapping.zip` | 单独压缩保存 `app/build/outputs/mapping/release/mapping.txt`，仅供维护者还原崩溃堆栈。 |
+| `release/yekong-english-v1.2.apk` | 将验签通过的 `app-release.apk` 复制到此处，供用户安装。 |
+| `release/yekong-english-v1.2.apk.sha256` | 记录最终文件的 SHA-256 和文件名，随 APK 提供。 |
+| `release/internal/yekong-english-v1.2-mapping.zip` | 单独压缩保存 `app/build/outputs/mapping/release/mapping.txt`，仅供维护者还原崩溃堆栈。 |
 
 发布前应逐项确认以下行为。
 
 - 全新安装后，「设置 → 系统与数据 → 关于应用」显示目标版本。七本词书均可打开，词条数量与[用户指南](README.md#词书和学习记录)一致。
+- 在底部拖动切页，检查松手确认、滑出取消和快速切换。试用横屏搜索、从单词详情返回、收起随身听和关闭系统动画。见 [InteractionMotionTest](app/src/androidTest/java/io/github/wordbar/ui/InteractionMotionTest.kt) 和 [ReducedMotionTest](app/src/androidTest/java/io/github/wordbar/ui/ReducedMotionTest.kt)。
 - 在随身听的「播放设置」中连续选择「手动」和「点击揭晓」，确认面板保持打开。核对主设置、悬浮条及重启后的选中项。临时静音时仅禁用切词方式，解除静音后恢复原选择。
 - 点击主设置顶部卡片，验证更换头像、编辑长昵称、保存和取消操作。「系统与数据」中不再重复显示个人信息入口。相关界面测试见 [QuickSettingsUiTest](app/src/androidTest/java/io/github/wordbar/ui/QuickSettingsUiTest.kt)。
 - 检查跟读、手动切词、锁屏媒体控制、悬浮条和桌面小组件。确保静音后台轮播不会记为已学。

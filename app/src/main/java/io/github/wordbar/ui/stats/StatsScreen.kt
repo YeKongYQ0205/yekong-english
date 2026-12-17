@@ -1,9 +1,7 @@
 package io.github.wordbar.ui.stats
 
-import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import android.content.Context
@@ -59,6 +57,7 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -66,6 +65,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.structuralEqualityPolicy
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -77,6 +78,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
@@ -92,7 +94,6 @@ import io.github.wordbar.di.AppContainer
 import io.github.wordbar.model.ActiveBookProgress
 import io.github.wordbar.model.DailyStat
 import io.github.wordbar.model.DictMeta
-import io.github.wordbar.model.StatsCalculator
 import io.github.wordbar.model.remainingStudyDays
 import androidx.compose.foundation.clickable
 import androidx.compose.material3.IconButton
@@ -103,9 +104,15 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.graphics.StrokeCap
 import java.time.LocalDate
+import io.github.wordbar.ui.components.TabPages
+import io.github.wordbar.ui.components.MenuChevron
 import io.github.wordbar.ui.components.bounceClickable
+import io.github.wordbar.ui.components.movingIndicator
+import io.github.wordbar.ui.components.slidingIndicator
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -124,61 +131,101 @@ internal fun formatMinutesCount(seconds: Int): Int {
 
 internal fun formatMinutes(seconds: Int): String = "${formatMinutesCount(seconds)} 分钟"
 
+/** 隐藏页保留上一次结果，离开时取消收集，回到统计页再订阅最新数据。 */
 @Composable
-fun StatsScreen(container: AppContainer, onOpenStudy: () -> Unit, onOpenBook: () -> Unit) {
+internal fun <T> Flow<T>.statsState(active: Boolean, initial: T) =
+    (if (active) this else emptyFlow()).collectAsState(initial, Dispatchers.Default)
+
+private enum class OverviewStage { THEME, HEADER, TODAY, BOOK, WEEK }
+
+@Composable
+fun StatsScreen(
+    container: AppContainer,
+    onOpenStudy: () -> Unit,
+    onOpenBook: () -> Unit,
+    active: Boolean = true,
+) {
     val repo = container.wordRepository
     val settings by container.coordinator.settings.collectAsState()
     val key = settings.dictKey
     // 切换统计范围时，汇总、趋势和日历必须使用相同的词书范围。
     var bookOnly by rememberSaveable { mutableStateOf(false) }
+    var page by rememberSaveable { mutableIntStateOf(0) }
     var picker by rememberSaveable { mutableStateOf(false) }
     var today by remember { mutableStateOf(LocalDate.now()) }
-    LaunchedEffect(Unit) {
+    if (active) LaunchedEffect(Unit) {
         while (true) {
-            kotlinx.coroutines.delay(30_000)
             today = LocalDate.now()
+            kotlinx.coroutines.delay(30_000)
         }
     }
-    val snapshot by container.coordinator.snapshot.collectAsState()
     val loadedBook by androidx.compose.runtime.key(key) {
-        remember(key) { repo.observeActiveBookProgress(key) }.collectAsState(initial = null)
+        remember(key) { repo.observeActiveBookProgress(key) }.statsState(active, initial = null)
     }
-    val book = loadedBook ?: snapshot.takeIf { it.dictKey == key && it.activeBookTotalCount > 0 }?.let {
-        ActiveBookProgress(key, it.dictName, it.activeBookTotalCount, it.activeBookLearnedCount)
+    // 进度到达前只关心播放快照里的词书信息，切词不需要刷新整个统计页。
+    val book = loadedBook ?: run {
+        val snapshot by container.coordinator.snapshot.collectAsState()
+        val fallback by remember(key) {
+            derivedStateOf(structuralEqualityPolicy()) {
+                snapshot.takeIf { it.dictKey == key && it.activeBookTotalCount > 0 }?.let {
+                    ActiveBookProgress(key, it.dictName, it.activeBookTotalCount, it.activeBookLearnedCount)
+                }
+            }
+        }
+        fallback
     }
-    val bookDays by androidx.compose.runtime.key(key) {
-        remember(key) { repo.observeDays(key) }.collectAsState(initial = emptyList())
+    val emptyHistory = remember(today) { StatsHistory(emptyList(), today) }
+    val bookHistory by androidx.compose.runtime.key(key) {
+        remember(repo, key, today) { repo.observeStatsHistory(key, today) }
+            .statsState(active && (bookOnly || page == 0), emptyHistory)
     }
-    val globalDays by remember(repo) { repo.observeDays(null) }.collectAsState(initial = emptyList())
-    val globalCount by remember(repo) { repo.observeLifetimeCount() }.collectAsState(initial = 0)
-    val history = if (bookOnly) bookDays else globalDays
+    val globalHistory by remember(repo, today) { repo.observeStatsHistory(null, today) }
+        .statsState(active && !bookOnly, emptyHistory)
+    val globalCount by remember(repo) { repo.observeLifetimeCount() }.statsState(active && !bookOnly && page == 3, 0)
+    val stats = if (bookOnly) bookHistory else globalHistory
+    val history = stats.days
+    val summary = stats.summary
     val count = if (bookOnly) book?.learnedCount ?: 0 else globalCount
-    val summary = remember(history, today, count) { StatsCalculator.buildSummary(history, count, today, 60) }
-    val recent = remember(bookDays, today) {
-        val week = today.minusDays(6).toString()..today.toString()
-        bookDays.filter { it.dateKey in week }.sumOf { it.learnedCount.toLong() }.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+    val remaining = remember(book, bookHistory) {
+        book?.let { remainingStudyDays(it, bookHistory.days, bookHistory.today) }
+    }
+
+    // 只在后台分帧预排版。用户提前进入时，首帧就展示全部卡片，离开后保留完整布局。
+    var prepared by remember { mutableStateOf(OverviewStage.THEME) }
+    LaunchedEffect(active) {
+        if (active) {
+            prepared = OverviewStage.WEEK
+        } else {
+            for (next in OverviewStage.entries.drop(prepared.ordinal + 1)) {
+                withFrameNanos { }
+                prepared = next
+            }
+        }
     }
 
     val scope = rememberCoroutineScope()
     var goalDialog by rememberSaveable { mutableStateOf(false) }
-    var page by rememberSaveable { mutableIntStateOf(0) }
     var selection by rememberSaveable(today) { mutableStateOf(today.toString()) }
-    val pages = rememberSaveableStateHolder()
-    val dark = MaterialTheme.colorScheme.background.luminance() < .5f
-    val colors = MaterialTheme.colorScheme.copy(
-        primary = if (dark) Color(0xFFA1C8FF) else Color(0xFF1258C4),
-        onPrimary = if (dark) Color(0xFF1A2638) else Color.White,
-        primaryContainer = if (dark) Color(0xFF263E62) else Color(0xFFE1EDFF),
-        background = if (dark) Color(0xFF101722) else Color(0xFFF4F7FC),
-        surface = if (dark) Color(0xFF1A2638) else Color.White,
-        onSurface = if (dark) Color(0xFFF5F7FC) else Color(0xFF152338),
-        onSurfaceVariant = if (dark) Color(0xFFADBED4) else Color(0xFF536681),
-        surfaceVariant = if (dark) Color(0xFF2A3850) else Color(0xFFE7EDF6),
-        secondary = if (dark) Color(0xFF89DFD1) else Color(0xFF0A796B),
-        secondaryContainer = if (dark) Color(0xFF163E42) else Color(0xFFE4F6F0),
-    )
+    val baseColors = MaterialTheme.colorScheme
+    val dark = baseColors.background.luminance() < .5f
+    val colors = remember(baseColors) {
+        baseColors.copy(
+            primary = if (dark) Color(0xFFA1C8FF) else Color(0xFF1258C4),
+            onPrimary = if (dark) Color(0xFF1A2638) else Color.White,
+            primaryContainer = if (dark) Color(0xFF263E62) else Color(0xFFE1EDFF),
+            background = if (dark) Color(0xFF101722) else Color(0xFFF4F7FC),
+            surface = if (dark) Color(0xFF1A2638) else Color.White,
+            onSurface = if (dark) Color(0xFFF5F7FC) else Color(0xFF152338),
+            onSurfaceVariant = if (dark) Color(0xFFADBED4) else Color(0xFF536681),
+            surfaceVariant = if (dark) Color(0xFF2A3850) else Color(0xFFE7EDF6),
+            secondary = if (dark) Color(0xFF89DFD1) else Color(0xFF0A796B),
+            secondaryContainer = if (dark) Color(0xFF163E42) else Color(0xFFE4F6F0),
+        )
+    }
     MaterialTheme(colorScheme = colors) {
         BoxWithConstraints(Modifier.fillMaxSize().background(colors.background).statusBarsPadding()) {
+            val stage = if (active) OverviewStage.WEEK else prepared
+            if (stage < OverviewStage.HEADER) return@BoxWithConstraints
             val wide = maxWidth > maxHeight && maxHeight < 440.dp
             val compact = maxHeight < 590.dp
             val short = maxHeight < 460.dp
@@ -186,39 +233,38 @@ fun StatsScreen(container: AppContainer, onOpenStudy: () -> Unit, onOpenBook: ()
             Column(Modifier.fillMaxSize().padding(horizontal = if (compact) 12.dp else 16.dp)) {
                 StatsHeader(wide, compact, bookOnly, book?.dictName.orEmpty(), page,
                     onScope = { bookOnly = it }, onPage = { page = it })
-                Box(Modifier.weight(1f).padding(vertical = gap)) {
-                    pages.SaveableStateProvider(page) {
-                        when (page) {
-                            0 -> SplitCards(wide, .43f, gap, first = {
-                                TodayCard(summary.days.last(), settings.dailyGoal,
-                                    onGoal = { goalDialog = true }, onOpenStudy)
-                            }) {
-                                Column(verticalArrangement = Arrangement.spacedBy(gap)) {
-                                    BookCard(Modifier.weight(1.32f), book,
-                                        book?.let { remainingStudyDays(it, bookDays, today) },
-                                        recent, onOpenBook, onOpenStudy, onSwitch = { picker = true })
-                                    WeekCard(Modifier.weight(1f), summary) {
-                                        selection = it
-                                        page = 2
-                                    }
-                                }
+                if (stage < OverviewStage.TODAY && page == 0) return@Column
+                TabPages(page, Modifier.weight(1f).fillMaxWidth().padding(vertical = gap), retained = 0) { activePage ->
+                    when (activePage) {
+                        0 -> SplitCards(wide, .43f, gap, first = {
+                            if (stage >= OverviewStage.TODAY) TodayCard(summary.days.last(), settings.dailyGoal,
+                                onGoal = { goalDialog = true }, onOpenStudy)
+                        }) {
+                            Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(gap)) {
+                                if (stage >= OverviewStage.BOOK) BookCard(Modifier.weight(1.32f), book, remaining,
+                                    bookHistory.recentLearned, onOpenBook, onOpenStudy, onSwitch = { picker = true })
+                                else Spacer(Modifier.weight(1.32f))
+                                if (stage >= OverviewStage.WEEK) WeekCard(Modifier.weight(1f), summary) {
+                                    selection = it
+                                    page = 2
+                                } else Spacer(Modifier.weight(1f))
                             }
-                            1 -> TrendSection(summary.days, wide)
-                            2 -> CalendarSection(history, today, selection, { selection = it },
-                                repo, key.takeIf { bookOnly }, wide, gap, short)
-                            3 -> LifetimeSection(summary, history, book?.dictName.takeIf { bookOnly },
-                                wide, gap) { page = 2 }
                         }
+                        1 -> TrendSection(summary.days, wide)
+                        2 -> CalendarSection(history, today, selection, { selection = it },
+                            repo, key.takeIf { bookOnly }, wide, gap, short)
+                        3 -> LifetimeSection(summary.copy(totalLearnedWords = count), history,
+                            book?.dictName.takeIf { bookOnly }, wide, gap) { page = 2 }
                     }
                 }
             }
         }
-        if (goalDialog) GoalDialog(settings.dailyGoal, { goalDialog = false }) { value ->
+        if (active && goalDialog) GoalDialog(settings.dailyGoal, { goalDialog = false }) { value ->
             goalDialog = false
             scope.launch { container.coordinator.updateSettings { it.copy(dailyGoal = value) } }
         }
     }
-    if (picker) DictPickerSheet(container, key) { picker = false }
+    if (active && picker) DictPickerSheet(container, key) { picker = false }
 }
 
 @Composable
@@ -229,16 +275,23 @@ private fun StatsHeader(
     var expanded by remember { mutableStateOf(false) }
     val colors = MaterialTheme.colorScheme
     val tabs: @Composable (Modifier) -> Unit = { modifier ->
-        Row(modifier.selectableGroup().height(if (compact) 42.dp else 48.dp)) {
-            listOf("概览", "趋势", "日历", "累计").forEachIndexed { index, label ->
+        val labels = listOf("概览", "趋势", "日历", "累计")
+        Row(modifier.selectableGroup().height(if (compact) 42.dp else 48.dp)
+            .movingIndicator(page.toFloat(), labels.size) { x, cell, stretch ->
+                val width = cell * .42f + stretch
+                val height = 3.dp.toPx()
+                drawRoundRect(colors.primary, Offset(x - width / 2, size.height - height),
+                    Size(width, height), CornerRadius(height / 2))
+            }) {
+            labels.forEachIndexed { index, label ->
                 val active = index == page
-                Box(Modifier.weight(1f).fillMaxHeight().selectable(active, role = Role.Tab) {
-                    onPage(index)
-                }, contentAlignment = Alignment.Center) {
-                    StatText(label, 16, bold = active,
-                        color = if (active) colors.primary else colors.onSurfaceVariant)
-                    if (active) Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth(.42f)
-                        .height(3.dp).background(colors.primary, CircleShape))
+                Box(
+                    Modifier.weight(1f).fillMaxHeight().selectable(
+                        selected = active, role = Role.Tab, interactionSource = null, indication = null,
+                    ) { onPage(index) },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    StatText(label, 16, bold = active, color = if (active) colors.primary else colors.onSurfaceVariant)
                 }
             }
         }
@@ -251,7 +304,7 @@ private fun StatsHeader(
             Row(Modifier.fillMaxHeight().clickable(onClickLabel = "切换统计范围") { expanded = true },
                 verticalAlignment = Alignment.CenterVertically) {
                 StatText(if (bookOnly) "当前词书" else "全部词书", 14, color = colors.primary)
-                Icon(Icons.Rounded.KeyboardArrowDown, null, tint = colors.primary)
+                MenuChevron(expanded, tint = colors.primary)
             }
             DropdownMenu(expanded, { expanded = false }) {
                 Text("旧版未分书的回顾与时长仅计入全部词书。", Modifier.padding(horizontal = 14.dp, vertical = 6.dp),
@@ -291,11 +344,11 @@ private fun GoalDialog(goal: Int, close: () -> Unit, save: (Int) -> Unit) {
 private fun Choices(labels: List<String>, index: Int, modifier: Modifier, select: (Int) -> Unit) {
     val colors = MaterialTheme.colorScheme
     Row(modifier.selectableGroup().background(colors.surfaceVariant, RoundedCornerShape(13.dp))
-        .padding(3.dp), verticalAlignment = Alignment.CenterVertically) {
+        .padding(3.dp).slidingIndicator(index, labels.size, colors.surface),
+        verticalAlignment = Alignment.CenterVertically) {
         labels.forEachIndexed { i, label ->
             val chosen = index == i
             Box(Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(10.dp))
-                .background(if (chosen) colors.surface else Color.Transparent)
                 .selectable(chosen, role = Role.RadioButton) { select(i) }, contentAlignment = Alignment.Center) {
                 StatText(label, 14, bold = chosen,
                     color = if (chosen) colors.primary else colors.onSurfaceVariant)
@@ -475,10 +528,11 @@ private fun StudyBarChart(
 
         Spacer(modifier = Modifier.height(6.dp))
         BoxWithConstraints(Modifier.fillMaxWidth()) {
+            val sparse = maxWidth < 280.dp * LocalDensity.current.fontScale.coerceAtLeast(1f)
             val indices = when {
-                days.size == 7 && maxWidth < 280.dp -> listOf(0, 2, 4, 6)
+                days.size == 7 && sparse -> listOf(0, 2, 4, 6)
                 days.size == 7 -> days.indices.toList()
-                maxWidth < 280.dp -> listOf(0, 10, 19, 29)
+                sparse -> listOf(0, 10, 19, 29)
                 else -> listOf(0, 6, 12, 17, 23, 29)
             }
             val width = maxWidth / indices.size

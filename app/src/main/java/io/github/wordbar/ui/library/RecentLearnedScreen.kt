@@ -16,8 +16,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.ArrowDropDown
-import androidx.compose.material.icons.rounded.ArrowDropUp
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -42,6 +40,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.wordbar.di.AppContainer
 import io.github.wordbar.model.WordEntry
+import io.github.wordbar.ui.components.MenuChevron
 import io.github.wordbar.ui.components.WordListSection
 import io.github.wordbar.ui.components.bounceClickable
 import kotlinx.coroutines.Dispatchers
@@ -60,7 +59,7 @@ private data class RecentDayOption(
 fun RecentLearnedScreen(
     container: AppContainer,
     onBack: () -> Unit,
-    onNavigateToWordDetail: (Long) -> Unit,
+    onNavigateToWordDetail: (WordEntry) -> Unit,
     onListen: (String, List<WordEntry>) -> Unit,
 ) {
     val today = rememberCurrentLocalDate()
@@ -132,9 +131,9 @@ fun RecentLearnedScreen(
                         fontWeight = FontWeight.SemiBold,
                         color = MaterialTheme.colorScheme.onBackground,
                     )
-                    Icon(
-                        imageVector = if (dropdownExpanded) Icons.Rounded.ArrowDropUp else Icons.Rounded.ArrowDropDown,
-                        contentDescription = if (dropdownExpanded) "收起日期选择" else "切换日期",
+                    MenuChevron(
+                        expanded = dropdownExpanded,
+                        description = if (dropdownExpanded) "收起日期选择" else "切换日期",
                         tint = MaterialTheme.colorScheme.onBackground,
                         modifier = Modifier.size(22.dp),
                     )

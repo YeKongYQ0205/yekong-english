@@ -4,11 +4,14 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.updateTransition
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -55,6 +58,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
@@ -311,37 +315,60 @@ fun WordListScaffold(
             modifier = Modifier
                 .fillMaxSize()
                 .statusBarsPadding()
-                .navigationBarsPadding(),
+                .navigationBarsPadding()
+                .then(if (isSearching) Modifier.imePadding() else Modifier),
         ) {
-            if (!isSearching) {
-                WordListNormalTopBar(
-                    title = title,
-                    titleContent = titleContent,
-                    showAllDefinitions = showAllDefinitions,
-                    extraTopBarAction = extraTopBarAction,
-                    onBack = onBack,
-                    onOpenSearch = { isSearching = true },
-                    onToggleShowAll = { showAllDefinitions = !showAllDefinitions },
-                )
-            } else {
-                WordSearchTopBar(
-                    query = searchQuery,
-                    onQueryChange = { searchQuery = it },
-                    focusRequester = searchFocusRequester,
-                    placeholder = "搜索词表内单词",
-                    onCancel = ::closeSearch,
-                )
+            val search = updateTransition(isSearching, label = "list_search")
+            val expansion by search.searchExpansion { it }
+            Box {
+                if (!isSearching || !search.currentState) {
+                    val toolbar = if (isSearching) Modifier.disableDuringExit() else Modifier
+                    Box(toolbar.graphicsLayer { alpha = (1f - expansion * 2f).coerceIn(0f, 1f) }) {
+                        WordListNormalTopBar(
+                            title = title,
+                            titleContent = titleContent,
+                            showAllDefinitions = showAllDefinitions,
+                            extraTopBarAction = extraTopBarAction,
+                            onBack = onBack,
+                            onOpenSearch = { isSearching = true },
+                            onToggleShowAll = { showAllDefinitions = !showAllDefinitions },
+                        )
+                    }
+                }
+                if (isSearching || search.currentState) {
+                    WordSearchTopBar(
+                        query = searchQuery,
+                        onQueryChange = { searchQuery = it },
+                        focusRequester = searchFocusRequester,
+                        placeholder = "搜索词表内单词",
+                        onCancel = ::closeSearch,
+                        expansion = { expansion },
+                        iconInset = 12.dp + 40.dp + 2.dp + 20.dp, // 边距、释义按钮、间距及搜索按钮半宽
+                        active = isSearching,
+                    )
+                }
             }
 
-            WordListSubHeader(
-                totalWordCount = mapped.totalWordCount,
-                trailing = subHeaderTrailing,
-            )
+            // 各词表加载期间传入空提示。保留工具栏和筛选操作，等数据就绪再显示词数和搜索结果。
+            val waitingForWords = mapped.rows.isEmpty() && emptyText.isEmpty()
+            val opacity by animateFloatAsState(if (waitingForWords) 0f else 1f, tween(160), label = "word_list")
+            // 键盘弹出后若只剩一两行，优先给候选词留出可点击的空间。
+            BoxWithConstraints {
+                if (!isSearching || maxHeight >= 112.dp) {
+                    WordListSubHeader(
+                        totalWordCount = mapped.totalWordCount.takeUnless { waitingForWords },
+                        countAlpha = { opacity },
+                        trailing = subHeaderTrailing,
+                    )
+                }
+            }
 
+            if (waitingForWords) return@Column
             Box(
                 modifier = Modifier
                     .weight(1f)
-                    .fillMaxWidth(),
+                    .fillMaxWidth()
+                    .graphicsLayer { alpha = opacity },
             ) {
                 if (mapped.rows.isEmpty()) {
                     Box(
@@ -504,18 +531,13 @@ private fun WordListNormalTopBar(
                         .bounceClickable(pressedScale = 0.90f, onClick = onToggleShowAll),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Icon(
-                        imageVector = if (showAllDefinitions) {
-                            Icons.Rounded.Visibility
-                        } else {
-                            Icons.Rounded.VisibilityOff
-                        },
-                        contentDescription = if (showAllDefinitions) "隐藏全部释义" else "显示全部释义",
-                        tint = if (showAllDefinitions) {
-                            MaterialTheme.colorScheme.primary
-                        } else {
-                            MaterialTheme.colorScheme.onBackground
-                        },
+                    SelectionIcon(
+                        selected = showAllDefinitions,
+                        inactiveIcon = Icons.Rounded.VisibilityOff,
+                        activeIcon = Icons.Rounded.Visibility,
+                        description = if (showAllDefinitions) "隐藏全部释义" else "显示全部释义",
+                        tint = MaterialTheme.colorScheme.onBackground,
+                        activeTint = MaterialTheme.colorScheme.primary,
                         modifier = Modifier.size(22.dp),
                     )
                 }
@@ -579,7 +601,8 @@ private fun CenteredTopBarLayout(
 
 @Composable
 private fun WordListSubHeader(
-    totalWordCount: Int,
+    totalWordCount: Int?,
+    countAlpha: () -> Float,
     trailing: (@Composable () -> Unit)?,
 ) {
     Row(
@@ -589,7 +612,10 @@ private fun WordListSubHeader(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
-        Row(
+        if (totalWordCount == null) {
+            Spacer(Modifier.height(24.dp))
+        } else Row(
+            modifier = Modifier.graphicsLayer { alpha = countAlpha() },
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
@@ -788,24 +814,11 @@ private fun WordListSuggestionsOverlay(
     onSelectSuggestion: (WordEntry) -> Unit,
 ) {
     Surface(
-        modifier = Modifier
-            .fillMaxSize()
-            .imePadding(),
+        modifier = Modifier.fillMaxSize(),
         color = MaterialTheme.colorScheme.surface,
     ) {
         if (suggestions.isEmpty()) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(bottom = 48.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    text = "未找到相关单词",
-                    fontSize = 14.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
+            EmptySearchResult()
         } else {
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),

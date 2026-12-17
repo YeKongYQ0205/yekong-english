@@ -11,7 +11,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -35,6 +34,7 @@ import io.github.wordbar.overlay.MeaningReveal
 import io.github.wordbar.overlay.forSession
 import io.github.wordbar.overlay.reveal
 import io.github.wordbar.overlay.withReveal
+import io.github.wordbar.ui.components.MenuChevron
 import io.github.wordbar.ui.components.SegmentedRow
 import kotlinx.coroutines.launch
 
@@ -233,6 +233,6 @@ private fun OptionMenu(title: String, current: String, choices: List<String>, on
                 }
             }
         }
-        Icon(Icons.Rounded.KeyboardArrowDown, null)
+        MenuChevron(expanded)
     }
 }

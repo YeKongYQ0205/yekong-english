@@ -2,6 +2,9 @@ package io.github.wordbar.ui.navigation
 
 import android.content.Context
 import android.widget.Toast
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import io.github.wordbar.engine.SessionStartResult
 import io.github.wordbar.engine.WordPlaybackCoordinator
 import io.github.wordbar.model.StudySessionMode
@@ -18,6 +21,8 @@ internal class ListeningActions(
     private val openPlayer: () -> Unit,
 ) {
     private var starting = false
+    var preparingStudy by mutableStateOf<StudySessionMode?>(null)
+        private set
 
     fun study(mode: StudySessionMode) {
         val current = coordinator.snapshot.value
@@ -25,7 +30,7 @@ internal class ListeningActions(
             openPlayer()
             return
         }
-        start {
+        start(mode) {
             when (coordinator.prepareSession(mode)) {
                 SessionStartResult.EMPTY_UNLEARNED -> "本词书已学完，可点击回顾"
                 SessionStartResult.EMPTY_LEARNED -> "暂无已学单词"
@@ -38,11 +43,12 @@ internal class ListeningActions(
         if (coordinator.preparePlaylist(title, words)) null else "当前列表暂无可播放的单词"
     }
 
-    private fun start(prepare: suspend () -> String?) {
+    private fun start(mode: StudySessionMode? = null, prepare: suspend () -> String?) {
         if (starting) return
         starting = true
         scope.launch {
             try {
+                preparingStudy = mode
                 // 记录启动前的展示轮次，判断本次请求是否切换了播放内容。
                 val previous = coordinator.snapshot.value
                 val error = prepare()
@@ -64,6 +70,7 @@ internal class ListeningActions(
                     }
                 }
             } finally {
+                preparingStudy = null
                 starting = false
             }
         }

@@ -107,9 +107,9 @@ jobs:
           unzip -p "$apk" assets/databases/word_catalog.db |
             cmp - app/src/main/assets/databases/word_catalog.db
           mkdir -p release
-          cp "$apk" "release/wordbar-$version.apk"
+          cp "$apk" "release/yekong-english-$version.apk"
           cd release
-          sha256sum "wordbar-$version.apk" > "wordbar-$version.apk.sha256"
+          sha256sum "yekong-english-$version.apk" > "yekong-english-$version.apk.sha256"
 
       - name: Publish GitHub Release
         env:
@@ -118,7 +118,7 @@ jobs:
           set -euo pipefail
           gh release create "$VERSION" --target "$GITHUB_SHA" \
             --title "夜空英语 $VERSION" \
-            "release/wordbar-$VERSION.apk" "release/wordbar-$VERSION.apk.sha256" \
+            "release/yekong-english-$VERSION.apk" "release/yekong-english-$VERSION.apk.sha256" \
             --notes-file - <<EOF
           适用于 Android 8.0 及以上。下载 APK 安装，另附 SHA-256 校验文件。
           升级前建议在「设置 → 系统与数据 → 备份与恢复」中导出加密备份。

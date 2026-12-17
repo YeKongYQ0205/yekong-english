@@ -2,7 +2,6 @@ package io.github.wordbar.ui.search
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -40,6 +39,7 @@ import androidx.compose.ui.unit.sp
 import io.github.wordbar.di.AppContainer
 import io.github.wordbar.model.WordEntry
 import io.github.wordbar.ui.components.AnimatedStarButton
+import io.github.wordbar.ui.components.EmptySearchResult
 import io.github.wordbar.ui.components.WordSearchTopBar
 import io.github.wordbar.ui.components.WordbookPickerSheet
 import io.github.wordbar.ui.components.bounceClickable
@@ -58,7 +58,8 @@ private data class SearchPickerTarget(
 fun SearchScreen(
     container: AppContainer,
     onBack: () -> Unit,
-    onNavigateToWordDetail: (Long) -> Unit,
+    onNavigateToWordDetail: (WordEntry) -> Unit,
+    searchExpansion: () -> Float = { 1f },
 ) {
     val focusManager = LocalFocusManager.current
     val keyboardController = LocalSoftwareKeyboardController.current
@@ -97,7 +98,7 @@ fun SearchScreen(
                     query = display
                 } else {
                     container.appScope.launch { container.wordRepository.recordSearchHistory(entry) }
-                    onNavigateToWordDetail(entry.id)
+                    onNavigateToWordDetail(entry)
                 }
             },
             onToggleStar = { container.appScope.launch { container.coordinator.toggleFavorite(wordLower) } },
@@ -118,7 +119,9 @@ fun SearchScreen(
             onQueryChange = { query = it },
             focusRequester = focusRequester,
             placeholder = "输入要查询的英文或中文",
-            verticalPadding = 10.dp,
+            expansion = searchExpansion,
+            iconInset = 20.dp + 24.dp, // 首页右侧边距及搜索按钮半宽
+            verticalPadding = 8.dp,
             onCancel = {
                 focusManager.clearFocus()
                 keyboardController?.hide()
@@ -170,18 +173,7 @@ fun SearchScreen(
             }
         } else {
             if (results.complete && results.words.isEmpty()) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(bottom = 48.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        text = "未找到相关单词",
-                        fontSize = 14.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
+                EmptySearchResult()
             } else {
                 LazyColumn(
                     modifier = Modifier.fillMaxSize(),

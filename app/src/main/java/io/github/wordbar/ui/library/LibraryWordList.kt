@@ -25,7 +25,7 @@ internal fun LibraryWordList(
     title: String,
     sections: List<WordListSection>,
     onBack: () -> Unit,
-    onNavigateToWordDetail: (Long) -> Unit,
+    onNavigateToWordDetail: (WordEntry) -> Unit,
     emptyText: String,
     onListen: ((List<WordEntry>) -> Unit)? = null,
     customWordbookId: String? = null,
@@ -60,7 +60,7 @@ internal fun LibraryWordList(
             }
         },
         onStarLongClick = { pickerTarget = it },
-        onOpenDetail = { onNavigateToWordDetail(it.id) },
+        onOpenDetail = onNavigateToWordDetail,
         titleContent = titleContent,
         subHeaderTrailing = subHeaderTrailing,
         extraTopBarAction = extraTopBarAction,

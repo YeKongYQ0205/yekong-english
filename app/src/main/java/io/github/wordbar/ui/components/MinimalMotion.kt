@@ -1,7 +1,5 @@
 package io.github.wordbar.ui.components
 
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -26,16 +24,14 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.StarBorder
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.contentColorFor
+import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
@@ -49,7 +45,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
 private data class BounceClickHandle(
-    val scale: Float,
+    val scale: State<Float>,
     val clickModifier: Modifier,
 )
 
@@ -65,16 +61,18 @@ private fun rememberBounceClickHandle(
     // 按压动画和点击处理共用交互源，取消手势时才能正确回弹。
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
-    val scale by animateFloatAsState(
+    // 在绘制层读取动画值，按住列表行时不必逐帧重组整行内容。
+    val scale = animateFloatAsState(
         targetValue = if (pressed && enabled) pressedScale else 1f,
-        animationSpec = spring(dampingRatio = 0.65f, stiffness = 650f),
+        animationSpec = if (pressed && enabled) tween(85) else spring(dampingRatio = .68f, stiffness = 620f),
         label = "bounce_scale",
     )
     val haptic = LocalHapticFeedback.current
+    val feedback = ripple(color = MaterialTheme.colorScheme.primary)
     val clickModifier = if (onLongClick != null) {
         Modifier.combinedClickable(
             interactionSource = interactionSource,
-            indication = null,
+            indication = feedback,
             enabled = enabled,
             onLongClick = {
                 if (hapticFeedback) haptic.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -88,7 +86,7 @@ private fun rememberBounceClickHandle(
     } else {
         Modifier.clickable(
             interactionSource = interactionSource,
-            indication = null,
+            indication = feedback,
             enabled = enabled,
             onClick = {
                 if (hapticFeedback) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -118,8 +116,8 @@ fun Modifier.bounceClickable(
     )
     this
         .graphicsLayer {
-            scaleX = handle.scale
-            scaleY = handle.scale
+            scaleX = handle.scale.value
+            scaleY = handle.scale.value
         }
         .then(handle.clickModifier)
 }
@@ -152,8 +150,8 @@ fun BounceSurface(
     Surface(
         modifier = modifier
             .graphicsLayer {
-                scaleX = handle.scale
-                scaleY = handle.scale
+                scaleX = handle.scale.value
+                scaleY = handle.scale.value
             }
             .clip(shape)
             .then(handle.clickModifier),
@@ -191,28 +189,6 @@ fun AnimatedStarButton(
         label = "star_press_scale",
     )
 
-    val popScale = remember { Animatable(1f) }
-    var previousStarred by remember { mutableStateOf(isStarred) }
-    LaunchedEffect(isStarred) {
-        if (previousStarred != isStarred) {
-            previousStarred = isStarred
-            popScale.snapTo(1f)
-            popScale.animateTo(
-                targetValue = 1.28f,
-                animationSpec = spring(dampingRatio = 0.45f, stiffness = 900f),
-            )
-            popScale.animateTo(
-                targetValue = 1f,
-                animationSpec = spring(dampingRatio = 0.55f, stiffness = 500f),
-            )
-        }
-    }
-
-    val tint by animateColorAsState(
-        targetValue = if (isStarred) tintActive else tintInactive,
-        animationSpec = tween(durationMillis = 180),
-        label = "star_tint",
-    )
     val haptic = LocalHapticFeedback.current
 
     Box(
@@ -221,7 +197,7 @@ fun AnimatedStarButton(
             .clip(CircleShape)
             .combinedClickable(
                 interactionSource = interactionSource,
-                indication = null,
+                indication = ripple(color = tintActive),
                 onLongClick = onLongClick?.let { handler ->
                     {
                         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -235,17 +211,17 @@ fun AnimatedStarButton(
             ),
         contentAlignment = Alignment.Center,
     ) {
-        Icon(
-            imageVector = if (isStarred) Icons.Rounded.Star else Icons.Rounded.StarBorder,
-            contentDescription = if (isStarred) "已加入生词本" else "加入生词本",
-            tint = tint,
-            modifier = Modifier
-                .size(iconSize)
-                .graphicsLayer {
-                    val combinedScale = popScale.value * pressScale
-                    scaleX = combinedScale
-                    scaleY = combinedScale
-                },
+        SelectionIcon(
+            selected = isStarred,
+            inactiveIcon = Icons.Rounded.StarBorder,
+            activeIcon = Icons.Rounded.Star,
+            description = if (isStarred) "已加入生词本" else "加入生词本",
+            tint = tintInactive,
+            activeTint = tintActive,
+            modifier = Modifier.size(iconSize).graphicsLayer {
+                scaleX = pressScale
+                scaleY = pressScale
+            },
         )
     }
 }

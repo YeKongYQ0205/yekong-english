@@ -1,14 +1,19 @@
 package io.github.wordbar.ui.navigation
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Pause
-import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material3.Icon
@@ -22,14 +27,18 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.wordbar.di.AppContainer
+import io.github.wordbar.model.PlaybackSnapshot
 import io.github.wordbar.overlay.OverlayWordService
+import io.github.wordbar.ui.components.PlayPauseIcon
 import io.github.wordbar.ui.player.positionLabel
+import io.github.wordbar.ui.player.wordArrival
 import kotlinx.coroutines.launch
 
 @Composable
@@ -37,7 +46,19 @@ internal fun MiniPlayer(container: AppContainer, onOpen: () -> Unit) {
     val coordinator = container.coordinator
     // 迷你条直接观察完整播放器的会话，收起和展开时共用同一个播放位置。
     val state by coordinator.snapshot.collectAsState()
-    if (!state.isOverlayRunning) return
+    AnimatedVisibility(
+        visible = state.isOverlayRunning,
+        enter = expandVertically(tween(230), expandFrom = Alignment.Bottom) + fadeIn(tween(160)),
+        exit = shrinkVertically(tween(180), shrinkTowards = Alignment.Bottom) + fadeOut(tween(120)),
+    ) {
+        MiniPlayerContent(container, state, onOpen)
+    }
+}
+
+@Composable
+private fun MiniPlayerContent(container: AppContainer, state: PlaybackSnapshot, onOpen: () -> Unit) {
+    val coordinator = container.coordinator
+    val settings by coordinator.settings.collectAsState()
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val colors = MaterialTheme.colorScheme
@@ -47,11 +68,13 @@ internal fun MiniPlayer(container: AppContainer, onOpen: () -> Unit) {
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Column(
-                Modifier.weight(1f).clickable(onClickLabel = "打开随身听", onClick = onOpen)
+                Modifier.weight(1f).clipToBounds()
+                    .clickable(enabled = state.isOverlayRunning, onClickLabel = "打开随身听", onClick = onOpen)
                     .padding(horizontal = 20.dp, vertical = 9.dp),
             ) {
                 Text(
-                    state.currentWord?.word ?: "随身听", fontSize = 17.sp, fontWeight = FontWeight.SemiBold,
+                    state.currentWord?.word ?: "随身听", modifier = Modifier.wordArrival(state, settings),
+                    fontSize = 17.sp, fontWeight = FontWeight.SemiBold,
                     maxLines = 1, overflow = TextOverflow.Ellipsis, color = colors.onSurface,
                 )
                 Text(
@@ -60,14 +83,15 @@ internal fun MiniPlayer(container: AppContainer, onOpen: () -> Unit) {
                     color = colors.onSurfaceVariant,
                 )
             }
-            IconButton(onClick = coordinator::togglePaused) {
-                if (state.isPaused) Icon(Icons.Rounded.PlayArrow, "继续播放", tint = colors.primary)
-                else Icon(Icons.Rounded.Pause, "暂停播放", tint = colors.primary)
+            IconButton(onClick = coordinator::togglePaused, enabled = state.isOverlayRunning) {
+                PlayPauseIcon(state.isPaused, if (state.isPaused) "继续播放" else "暂停播放",
+                    Modifier.size(24.dp), colors.primary)
             }
-            IconButton(onClick = { scope.launch { coordinator.nextWord(allowAutoSpeak = false) } }) {
+            IconButton(onClick = { scope.launch { coordinator.nextWord(allowAutoSpeak = false) } },
+                enabled = state.isOverlayRunning) {
                 Icon(Icons.Rounded.SkipNext, "下一词")
             }
-            IconButton(onClick = { OverlayWordService.stop(context) }) {
+            IconButton(onClick = { OverlayWordService.stop(context) }, enabled = state.isOverlayRunning) {
                 Icon(Icons.Rounded.Stop, "停止随身听", tint = colors.onSurfaceVariant)
             }
         }

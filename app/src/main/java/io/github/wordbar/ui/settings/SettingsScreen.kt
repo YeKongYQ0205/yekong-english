@@ -336,6 +336,7 @@ fun SettingsScreen(
                     }
                     SettingsPage.MOTION -> {
                         SettingsGroupCard("切词动画") {
+                            SettingsHint("随身听、迷你播放条和悬浮条共用此设置。")
                             PreviewBar(settings, preview) { preview++ }
                             TextButton({ preview++ }, Modifier.fillMaxWidth()) { Text("预览下一词") }
                             WordAnimation.entries.chunked(2).forEach { pair ->

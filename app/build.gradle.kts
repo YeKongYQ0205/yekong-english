@@ -15,13 +15,13 @@ android {
         minSdk = 26
         targetSdk = 35
         // Android 使用递增的版本码判断升级，界面和发布标签共用版本名。
-        versionCode = 8
-        versionName = "v1.1"
+        versionCode = 9
+        versionName = "v1.2"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
-    // 本地可构建未签名的 Release 包，发布时由工作流提供签名配置。
+    // 本机和发布工作流都通过环境变量提供签名配置。未配置时只生成未签名的 Release 包。
     val releaseStore = providers.environmentVariable("WORDBAR_KEYSTORE").orNull
     if (!releaseStore.isNullOrBlank()) {
         signingConfigs.create("production") {

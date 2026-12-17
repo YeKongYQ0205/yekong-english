@@ -2,7 +2,20 @@ package io.github.wordbar.ui.stats
 
 import io.github.wordbar.data.WordRepository
 import io.github.wordbar.model.DailyStat
+import io.github.wordbar.model.StatsCalculator
 import io.github.wordbar.model.WordEntry
+import java.time.LocalDate
+import kotlinx.coroutines.flow.map
+
+/** 原始记录和汇总同时到达，切换范围时不会混用两本书或两天的数据。 */
+internal data class StatsHistory(val days: List<DailyStat>, val today: LocalDate) {
+    val summary = StatsCalculator.buildSummary(days, totalLearnedWords = 0, today = today, rangeDays = 60)
+    val recentLearned = summary.days.takeLast(7).sumOf { it.learnedCount.toLong() }
+        .coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+}
+
+internal fun WordRepository.observeStatsHistory(dictKey: String?, today: LocalDate) =
+    observeDays(dictKey).map { StatsHistory(it, today) }
 
 internal data class DayWords(val count: Int, val entries: List<WordEntry>)
 

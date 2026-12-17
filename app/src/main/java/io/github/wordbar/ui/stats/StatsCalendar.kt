@@ -3,7 +3,6 @@ package io.github.wordbar.ui.stats
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
@@ -13,6 +12,8 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -34,6 +35,8 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
 import io.github.wordbar.data.WordRepository
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -56,6 +59,11 @@ internal fun CalendarSection(
         return if (known > stat.learnedCount) stat.copy(learnedCount = known) else stat
     }
     val dates = remember(month) { (1..month.lengthOfMonth()).map { month.atDay(it) } }
+    val weeks = remember(dates) {
+        (List<LocalDate?>(dates.first().dayOfWeek.value - 1) { null } + dates).chunked(7)
+    }
+    // 常规尺寸下日期只有一至两位，不必逐格探测字号。
+    val fitDates = short || LocalDensity.current.fontScale > 1f || LocalWindowInfo.current.containerDpSize.width < 280.dp
     val count = dates.count { it <= today && statFor(it.toString()).activeDay }
     val colors = MaterialTheme.colorScheme
     var showWords by rememberSaveable(selection, dictKey) { mutableStateOf(false) }
@@ -78,12 +86,11 @@ internal fun CalendarSection(
             Row(Modifier.height(if (short) 16.dp else 24.dp)) {
                 "一二三四五六日".forEach { day ->
                     Box(Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.Center) {
-                        StatText(day.toString(), 13, color = colors.onSurfaceVariant)
+                        StatText(day.toString(), 13, color = colors.onSurfaceVariant, autoFit = fitDates)
                     }
                 }
             }
-            val padding = List<LocalDate?>(dates.first().dayOfWeek.value - 1) { null }
-            (padding + dates).chunked(7).forEach { week ->
+            weeks.forEach { week ->
                 Row(Modifier.fillMaxWidth().weight(1f)) {
                     repeat(7) { col ->
                         val day = week.getOrNull(col)
@@ -92,7 +99,7 @@ internal fun CalendarSection(
                         } else {
                             val item = statFor(day.toString())
                             CalendarCell(Modifier.weight(1f).fillMaxHeight().padding(if (short) 1.dp else 2.dp),
-                                day, item, day == date, day <= today) { select(day.toString()) }
+                                day, item, day == date, day <= today, fitDates) { select(day.toString()) }
                         }
                     }
                 }
@@ -135,7 +142,8 @@ internal fun CalendarSection(
 
 @Composable
 private fun CalendarCell(
-    modifier: Modifier, day: LocalDate, item: DailyStat, selected: Boolean, enabled: Boolean, onClick: () -> Unit,
+    modifier: Modifier, day: LocalDate, item: DailyStat, selected: Boolean, enabled: Boolean,
+    fitDate: Boolean, onClick: () -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
     val n = item.learnedCount
@@ -147,20 +155,20 @@ private fun CalendarCell(
         else -> colors.background
     }
     val shape = RoundedCornerShape(9.dp)
-    Box(modifier.clip(shape).background(bg)
+    val cell = modifier.clip(shape).background(bg)
         .then(if (selected) Modifier.border(2.dp, colors.onSurface, shape) else Modifier)
         .selectable(selected, enabled = enabled, onClick = onClick)
         .semantics {
             contentDescription = "$day，新学 $n 词，回顾 ${item.reviewedCount} 次，${formatMinutes(item.studySeconds)}"
-        }, contentAlignment = Alignment.Center) {
-        StatText(day.dayOfMonth.toString(), 14, bold = n >= 35, color = when {
-            !enabled -> colors.onSurfaceVariant.copy(alpha = .48f)
-            n >= 35 -> colors.onPrimary
-            else -> colors.onSurface
-        })
-        if (n == 0 && item.activeDay) Box(Modifier.align(Alignment.BottomCenter)
-            .padding(bottom = 2.dp).size(4.dp).background(colors.secondary, CircleShape))
-    }
+        }
+        .then(if (n == 0 && item.activeDay) Modifier.drawBehind {
+            drawCircle(colors.secondary, 2.dp.toPx(), Offset(size.width / 2, size.height - 4.dp.toPx()))
+        } else Modifier)
+    StatText(day.dayOfMonth.toString(), 14, cell.wrapContentSize(), bold = n >= 35, autoFit = fitDate, color = when {
+        !enabled -> colors.onSurfaceVariant.copy(alpha = .48f)
+        n >= 35 -> colors.onPrimary
+        else -> colors.onSurface
+    })
 }
 
 @OptIn(ExperimentalMaterial3Api::class)

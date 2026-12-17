@@ -43,7 +43,7 @@ fun AllLearnedScreen(
     onOpenDateFilter: () -> Unit,
     onClearDateFilter: () -> Unit,
     onBack: () -> Unit,
-    onNavigateToWordDetail: (Long) -> Unit,
+    onNavigateToWordDetail: (WordEntry) -> Unit,
     onListen: (String, List<WordEntry>) -> Unit,
 ) {
     // 学习总数变化时重新读取日期分组，使当前筛选也能反映新增记录。

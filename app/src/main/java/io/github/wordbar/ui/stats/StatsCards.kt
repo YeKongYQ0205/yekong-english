@@ -33,27 +33,61 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.TextAutoSize
+import androidx.compose.foundation.text.modifiers.TextAutoSizeLayoutScope
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.TextUnit
+import androidx.compose.ui.unit.constrainHeight
+import androidx.compose.ui.unit.constrainWidth
+import androidx.compose.ui.unit.offset
 import io.github.wordbar.model.ActiveBookProgress
 import io.github.wordbar.model.StatsSummary
 import io.github.wordbar.model.longestStudyStreak
+import kotlin.math.ceil
 
 @Composable
 internal fun StatText(
     text: String, size: Int, modifier: Modifier = Modifier, bold: Boolean = false,
     color: Color = MaterialTheme.colorScheme.onSurface,
+    autoFit: Boolean = true,
 ) {
     // 优先遵循系统字号，仅在单行数据放不下时缩小字号。
     val minimum = with(LocalDensity.current) { 10.dp.toSp() }
     BasicText(text, modifier, maxLines = 1, overflow = TextOverflow.Ellipsis,
-        style = TextStyle(color = color, fontWeight = if (bold) FontWeight.Bold else FontWeight.Normal),
-        autoSize = TextAutoSize.StepBased(minOf(minimum.value, 10f).sp, size.sp, 1.sp))
+        style = TextStyle(color = color, fontSize = size.sp, fontWeight = if (bold) FontWeight.Bold else FontWeight.Normal),
+        autoSize = if (autoFit) StatAutoSize(minOf(minimum.value, 10f).sp, size.sp) else null)
+}
+
+/** 先测目标字号，只有单行放不下时才二分查找更小的字号。 */
+private data class StatAutoSize(val minimum: TextUnit, val target: TextUnit) : TextAutoSize {
+    override fun TextAutoSizeLayoutScope.getFontSize(constraints: Constraints, text: AnnotatedString): TextUnit {
+        fun fits(size: TextUnit): Boolean {
+            val result = performLayout(constraints, text, size)
+            // 单行省略模式下，即使水平方向没有省略，字形底部也可能被矮卡片裁掉。
+            return !result.hasVisualOverflow && result.lineCount == 1 && !result.isLineEllipsized(0) &&
+                result.getLineBottom(0) <= constraints.maxHeight
+        }
+        if (fits(target)) return target
+        var low = ceil(minimum.value).toInt()
+        var high = target.value.toInt() - 1
+        var best = minimum
+        while (low <= high) {
+            val middle = (low + high) / 2
+            if (fits(middle.sp)) {
+                best = middle.sp
+                low = middle + 1
+            } else high = middle - 1
+        }
+        return best
+    }
 }
 
 @Composable
@@ -76,11 +110,20 @@ internal fun SplitCards(
 
 @Composable
 internal fun StatCard(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
-    BoxWithConstraints(modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface, RoundedCornerShape(21.dp))) {
-        Column(Modifier.fillMaxSize().padding(horizontal = if (maxWidth < 330.dp) 12.dp else 17.dp,
-            vertical = if (maxHeight < 125.dp) 4.dp else if (maxHeight < 200.dp) 9.dp else 15.dp),
-            content = content)
-    }
+    // 只有内边距依赖尺寸，在测量时计算即可，避免每张卡片再组合一次。
+    Column(modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface, RoundedCornerShape(21.dp))
+        .layout { measurable, constraints ->
+            val x = if (constraints.maxWidth < 330.dp.roundToPx()) 12.dp.roundToPx() else 17.dp.roundToPx()
+            val y = when {
+                constraints.maxHeight < 125.dp.roundToPx() -> 4.dp
+                constraints.maxHeight < 200.dp.roundToPx() -> 9.dp
+                else -> 15.dp
+            }.roundToPx()
+            val child = measurable.measure(constraints.offset(-2 * x, -2 * y))
+            layout(constraints.constrainWidth(child.width + 2 * x), constraints.constrainHeight(child.height + 2 * y)) {
+                child.placeRelative(x, y)
+            }
+        }, content = content)
 }
 
 @Composable
@@ -118,8 +161,9 @@ private fun Highlight(
                     Modifier.weight(1f, fill = false), bold = true)
                 StatText(" 词", 16)
                 if (onStudy != null) {
-                    StatText("去学习 ›", 13, Modifier.clickable(onClickLabel = "今天还没有学习记录，去学习页",
-                        onClick = onStudy).padding(6.dp), color = colors.primary)
+                    StatText("去学习 ›", 13, Modifier.weight(1.5f, fill = false)
+                        .clickable(onClickLabel = "今天还没有学习记录，去学习页", onClick = onStudy)
+                        .padding(6.dp), color = colors.primary)
                 }
             }
             Box(Modifier.weight(if (lifetime) .55f else 1.15f).fillMaxWidth()
@@ -188,10 +232,9 @@ internal fun BookCard(
         }
         if (book == null) return@StatCard
         val fraction = (book.learnedCount.toFloat() / book.totalCount.coerceAtLeast(1)).coerceIn(0f, 1f)
-        val progress by animateFloatAsState(fraction, label = "book")
         Row(Modifier.weight(1f).fillMaxWidth().clickable(onClickLabel = "查看本书单词", onClick = onOpenBook),
             horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
-            ProgressRing(fraction, progress, Modifier.sizeIn(maxWidth = 98.dp, maxHeight = 98.dp))
+            ProgressRing(fraction, Modifier.sizeIn(maxWidth = 98.dp, maxHeight = 98.dp))
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.SpaceEvenly) {
                 StatText(book.dictName, 17, Modifier.weight(1.25f, false), bold = true)
                 StatText("已学 %,d / %,d 词".format(book.learnedCount, book.totalCount),
@@ -219,8 +262,9 @@ internal fun BookCard(
 }
 
 @Composable
-private fun ProgressRing(fraction: Float, progress: Float, modifier: Modifier) {
+private fun ProgressRing(fraction: Float, modifier: Modifier) {
     val colors = MaterialTheme.colorScheme
+    val progress by animateFloatAsState(fraction, label = "book")
     Box(modifier.aspectRatio(1f), contentAlignment = Alignment.Center) {
         Canvas(Modifier.fillMaxSize().padding(6.dp)) {
             val stroke = Stroke(width = size.minDimension * .098f, cap = StrokeCap.Round)
@@ -252,7 +296,7 @@ private fun BookProgressSheet(
             StatText("在学词书 · ${book.dictName}", 18, bold = true)
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp),
                 verticalAlignment = Alignment.CenterVertically) {
-                ProgressRing(fraction, fraction, Modifier.sizeIn(maxWidth = 105.dp).clickable(onClick = onOpenBook))
+                ProgressRing(fraction, Modifier.sizeIn(maxWidth = 105.dp).clickable(onClick = onOpenBook))
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     listOf("本书已学" to "${book.learnedCount} 词", "剩余" to "${book.unlearnedCount} 词",
                         "近 7 天新学" to "$recent 词", "预计还需" to estimate).forEach { (label, value) ->
@@ -307,14 +351,16 @@ internal fun LifetimeSection(
     wide: Boolean, gap: Dp, calendar: () -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
-    val days = history.count { it.activeDay }
+    val days = remember(history) { history.count { it.activeDay } }
+    val longest = remember(history) { longestStudyStreak(history) }
+    val reviews = remember(history) { history.sumOf { it.reviewedCount.toLong() } }
     val average = summary.totalLearnedWords.toDouble() / days.coerceAtLeast(1)
     val minutes = formatMinutesCount(summary.totalStudySeconds)
     val duration = if (minutes >= 60) "${minutes / 60} 小时 ${minutes % 60} 分" else "$minutes 分钟"
     val scores = listOf(
         "学习天数" to "$days 天", "累计时长" to duration,
-        "连续学习" to "${summary.streakDays} 天", "最长连续" to "${longestStudyStreak(history)} 天",
-        "累计回顾" to "${history.sumOf { it.reviewedCount.toLong() }} 次", "日均新学" to "%.1f 词".format(average),
+        "连续学习" to "${summary.streakDays} 天", "最长连续" to "$longest 天",
+        "累计回顾" to "$reviews 次", "日均新学" to "%.1f 词".format(average),
     )
     SplitCards(wide, if (wide) .41f else .38f, gap, first = {
         Highlight("累计已学", summary.totalLearnedWords, lifetime = true) {

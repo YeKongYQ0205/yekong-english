@@ -60,6 +60,7 @@ fun WordDetailScreen(
     wordId: Long,
     container: AppContainer,
     onBack: () -> Unit,
+    initialWord: WordEntry? = null,
 ) {
     val context = LocalContext.current
 
@@ -69,7 +70,7 @@ fun WordDetailScreen(
     val settings by container.coordinator.settings.collectAsState()
 
     // 同一拼写在不同词书里可能有不同释义，详情按入口传入的词条 ID 加载。
-    var wordEntry by remember(wordId) { mutableStateOf<WordEntry?>(null) }
+    var wordEntry by remember(wordId) { mutableStateOf(initialWord?.takeIf { it.id == wordId }) }
     var isLoading by remember(wordId) { mutableStateOf(true) }
     var showWordbookPicker by remember(wordId) { mutableStateOf(false) }
 

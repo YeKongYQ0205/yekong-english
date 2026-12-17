@@ -29,15 +29,19 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
@@ -58,6 +62,7 @@ import io.github.wordbar.model.StudySessionMode
 import io.github.wordbar.ui.components.ActivePulseDot
 import io.github.wordbar.ui.components.BounceSurface
 import io.github.wordbar.ui.profile.ProfileAvatar
+import kotlinx.coroutines.delay
 import kotlin.math.abs
 
 @Composable
@@ -65,6 +70,7 @@ fun HomeScreen(
     container: AppContainer,
     onNavigateToSearch: () -> Unit,
     onNavigateToSettings: () -> Unit,
+    preparingStudy: StudySessionMode? = null,
     onStudy: (StudySessionMode) -> Unit,
 ) {
     val snapshot by container.coordinator.snapshot.collectAsState()
@@ -136,6 +142,7 @@ fun HomeScreen(
                 label = if (learnActive) "继续学习" else "学习",
                 count = unlearnedCount,
                 active = learnActive,
+                preparing = preparingStudy == StudySessionMode.LEARN,
                 onClick = { onStudy(StudySessionMode.LEARN) },
             )
 
@@ -146,6 +153,7 @@ fun HomeScreen(
                 label = if (reviewActive) "继续回顾" else "回顾",
                 count = learnedCount,
                 active = reviewActive,
+                preparing = preparingStudy == StudySessionMode.REVIEW,
                 onClick = { onStudy(StudySessionMode.REVIEW) },
             )
         }
@@ -251,6 +259,7 @@ private fun StudyModeButton(
     label: String,
     count: Int,
     active: Boolean,
+    preparing: Boolean,
     onClick: () -> Unit,
 ) {
     val containerColor by animateColorAsState(
@@ -298,6 +307,7 @@ private fun StudyModeButton(
             Row(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
+                if (preparing && !active) DelayedStudyProgress(label)
                 Text(
                     text = count.toString(),
                     fontSize = 20.sp,
@@ -310,5 +320,22 @@ private fun StudyModeButton(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun DelayedStudyProgress(label: String) {
+    // 快速启动时仅显示按压反馈，避免进度圈一闪而过。
+    var visible by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        delay(180)
+        visible = true
+    }
+    if (visible) {
+        CircularProgressIndicator(
+            Modifier.size(18.dp).semantics { contentDescription = "正在准备$label" },
+            strokeWidth = 2.dp,
+        )
+        Spacer(Modifier.width(10.dp))
     }
 }

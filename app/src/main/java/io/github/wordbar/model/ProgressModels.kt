@@ -111,7 +111,8 @@ internal val DailyStat.activeDay: Boolean
 internal fun remainingStudyDays(book: ActiveBookProgress, history: List<DailyStat>, today: LocalDate): Int? {
     val start = today.minusDays(6).toString()
     if (book.unlearnedCount == 0 || history.none { it.dateKey <= start && it.learnedCount > 0 }) return null
-    val learned = history.filter { it.dateKey in start..today.toString() }.sumOf { it.learnedCount.toLong() }
+    val week = start..today.toString()
+    val learned = history.sumOf { if (it.dateKey in week) it.learnedCount.toLong() else 0L }
     return if (learned <= 0) null else ((book.unlearnedCount * 7L + learned - 1) / learned).toInt()
 }
 

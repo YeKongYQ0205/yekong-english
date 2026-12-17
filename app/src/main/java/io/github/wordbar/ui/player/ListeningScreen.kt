@@ -2,6 +2,8 @@ package io.github.wordbar.ui.player
 
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -21,6 +23,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
@@ -33,9 +36,14 @@ import io.github.wordbar.model.Accent
 import io.github.wordbar.model.DisplaySettings
 import io.github.wordbar.model.PlaybackSnapshot
 import io.github.wordbar.model.StudySessionMode
+import io.github.wordbar.model.WordAnimation
+import io.github.wordbar.model.WordChange
 import io.github.wordbar.model.WordEntry
 import io.github.wordbar.overlay.OverlayWordService
+import io.github.wordbar.overlay.resolve
 import io.github.wordbar.ui.components.AnimatedStarButton
+import io.github.wordbar.ui.components.PlayPauseIcon
+import io.github.wordbar.ui.components.SelectionIcon
 import io.github.wordbar.ui.components.WordbookPickerSheet
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -125,7 +133,8 @@ fun ListeningScreen(container: AppContainer, onBack: () -> Unit) {
             IconButton(onClick = { options = true }) { Icon(Icons.Rounded.MoreHoriz, "播放设置和停止") }
         }
         Box(
-            Modifier.widthIn(max = 640.dp).fillMaxWidth().weight(1f),
+            Modifier.widthIn(max = 640.dp).fillMaxWidth().weight(1f)
+                .wordArrival(snapshot, settings),
             contentAlignment = Alignment.Center,
         ) {
             if (word == null || text == null) {
@@ -197,6 +206,33 @@ fun ListeningScreen(container: AppContainer, onBack: () -> Unit) {
     }
 }
 
+/** 只让新词入场，立即移除上一轮的释义和可点击区域，避免自测时残留答案。 */
+@Composable
+internal fun Modifier.wordArrival(snapshot: PlaybackSnapshot, settings: DisplaySettings): Modifier {
+    val revision = snapshot.revision
+    val first = remember { revision }
+    val animation = remember(revision) { settings.animation.resolve(snapshot.change) }
+    if (revision == first || animation == WordAnimation.NONE) return this
+    val progress = remember(revision) { Animatable(0f) }
+    LaunchedEffect(progress) {
+        progress.animateTo(1f, tween(settings.animationMs, easing = LinearOutSlowInEasing))
+    }
+    val direction = if (snapshot.change == WordChange.PREVIOUS) -1 else 1
+    return graphicsLayer {
+        val remaining = 1f - progress.value
+        alpha = progress.value
+        when (animation) {
+            WordAnimation.HORIZONTAL -> translationX = direction * 32.dp.toPx() * remaining
+            WordAnimation.VERTICAL -> translationY = direction * 20.dp.toPx() * remaining
+            WordAnimation.SCALE -> {
+                scaleX = 1f - .06f * remaining
+                scaleY = scaleX
+            }
+            else -> Unit
+        }
+    }
+}
+
 @Composable
 private fun ListeningWord(
     word: WordEntry,
@@ -213,6 +249,7 @@ private fun ListeningWord(
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val gutter = (maxWidth * 0.085f).coerceIn(20.dp, 48.dp)
         val topGap = (maxHeight * 0.12f - 32.dp).coerceIn(0.dp, 72.dp)
+        val meaningGap = if (maxHeight < 150.dp) 0.dp else 8.dp
         Column(
             Modifier.fillMaxSize().verticalScroll(rememberScrollState())
                 .padding(horizontal = gutter),
@@ -235,7 +272,7 @@ private fun ListeningWord(
                         Text("/$it/", color = colors.onSurfaceVariant, fontSize = 17.sp)
                     }
                 }
-                Spacer(Modifier.height(8.dp))
+                Spacer(Modifier.height(meaningGap))
             }
             val opacity by animateFloatAsState(
                 targetValue = if (content.meaning != null) 1f else 0f,
@@ -257,7 +294,10 @@ private fun ListeningWord(
                         content.focusRanges.forEach { addStyle(bold, it.first, it.last + 1) }
                     }
                 }
-                Text(annotated, Modifier.graphicsLayer { alpha = opacity }, fontSize = 21.sp, lineHeight = 31.sp)
+                Text(annotated, Modifier.graphicsLayer {
+                    alpha = opacity
+                    translationY = (1f - opacity) * 8.dp.toPx()
+                }, fontSize = 21.sp, lineHeight = 31.sp)
             }
         }
     }
@@ -307,8 +347,9 @@ private fun PlaybackControls(
 ) {
     val enabled = snapshot.isOverlayRunning && snapshot.currentWord != null
     val mode = if (snapshot.sessionMode == StudySessionMode.REVIEW) "回顾" else "学习"
+    val compact = LocalWindowInfo.current.containerDpSize.height < 410.dp
     Column(Modifier.widthIn(max = 640.dp).fillMaxWidth().padding(horizontal = 16.dp)) {
-        Row(Modifier.padding(horizontal = 8.dp, vertical = 8.dp)) {
+        Row(Modifier.padding(horizontal = 8.dp, vertical = if (compact) 4.dp else 8.dp)) {
             Text(snapshot.playlistTitle ?: "${snapshot.dictName} · $mode", Modifier.weight(1f),
                 color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (snapshot.queueTotal > 0) {
@@ -323,7 +364,7 @@ private fun PlaybackControls(
             )
         }
         Row(
-            Modifier.fillMaxWidth().padding(vertical = 16.dp),
+            Modifier.fillMaxWidth().padding(vertical = if (compact) 6.dp else 16.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -334,16 +375,19 @@ private fun PlaybackControls(
                 Icon(Icons.Rounded.SkipPrevious, "上一词", Modifier.size(32.dp))
             }
             FilledIconButton(onClick = onPlay, enabled = enabled, modifier = Modifier.size(68.dp)) {
-                if (snapshot.isPaused) Icon(Icons.Rounded.PlayArrow, "播放", Modifier.size(40.dp))
-                else Icon(Icons.Rounded.Pause, "暂停", Modifier.size(36.dp))
+                PlayPauseIcon(snapshot.isPaused, if (snapshot.isPaused) "播放" else "暂停", Modifier.size(40.dp))
             }
             IconButton(onClick = onNext, enabled = enabled) {
                 Icon(Icons.Rounded.SkipNext, "下一词", Modifier.size(32.dp))
             }
             val masked = content?.canReveal == true
             IconButton(onClick = onToggleMeaning, enabled = masked || content?.meaning != null) {
-                if (masked) Icon(Icons.Rounded.Visibility, "显示释义")
-                else Icon(Icons.Rounded.VisibilityOff, "隐藏释义")
+                SelectionIcon(
+                    selected = masked,
+                    inactiveIcon = Icons.Rounded.VisibilityOff, activeIcon = Icons.Rounded.Visibility,
+                    description = if (masked) "显示释义" else "隐藏释义",
+                    modifier = Modifier.size(24.dp),
+                )
             }
         }
     }

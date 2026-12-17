@@ -17,6 +17,20 @@ import java.time.LocalDate
 
 // 旧备份中的汇总和可查词条可能不齐全，日历要区分缺失详情与当天没有学习。
 class StatsPageTest {
+    @Test fun longHistoryKeepsTheFullStreakAndUsesOnlySevenDaysForRecentLearning() {
+        val today = LocalDate.of(2026, 12, 16)
+        val days = (0L until 1095L).map { DailyStat(today.minusDays(it).toString(), learnedCount = 3) }
+        val stats = StatsHistory(days, today)
+        assertEquals(1095, stats.summary.streakDays)
+        assertEquals(60, stats.summary.days.size)
+        assertEquals(21, stats.recentLearned)
+        assertEquals(today.toString(), stats.summary.days.last().dateKey)
+        val nextDay = StatsHistory(days, today.plusDays(1))
+        assertEquals(18, nextDay.recentLearned)
+        assertEquals(0, nextDay.summary.todayLearned)
+        assertEquals(1095, nextDay.summary.streakDays)
+    }
+
     @Test fun largeCountsKeepPositiveTrendTotals() {
         val days = listOf(DailyStat("2026-12-13", reviewedCount = Int.MAX_VALUE), DailyStat("2026-12-14", reviewedCount = 1))
         val trend = trendValues(days, 2, ChartMetric.REVIEWED)

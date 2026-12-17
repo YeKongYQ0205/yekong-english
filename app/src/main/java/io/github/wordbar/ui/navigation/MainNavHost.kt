@@ -1,28 +1,34 @@
 package io.github.wordbar.ui.navigation
 
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
+import androidx.compose.animation.AnimatedContentScope
+import androidx.compose.animation.EnterExitState
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.FastOutLinearInEasing
+import androidx.compose.animation.core.LinearOutSlowInEasing
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Analytics
+import androidx.compose.material.icons.outlined.Inventory2
+import androidx.compose.material.icons.outlined.School
 import androidx.compose.material.icons.rounded.Analytics
 import androidx.compose.material.icons.rounded.Inventory2
 import androidx.compose.material.icons.rounded.School
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
@@ -33,13 +39,16 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
@@ -47,7 +56,10 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import io.github.wordbar.di.AppContainer
-import io.github.wordbar.ui.components.bounceClickable
+import io.github.wordbar.model.WordEntry
+import io.github.wordbar.ui.components.TabPages
+import io.github.wordbar.ui.components.disableDuringExit
+import io.github.wordbar.ui.components.searchExpansion
 import io.github.wordbar.ui.detail.WordDetailScreen
 import io.github.wordbar.ui.home.HomeScreen
 import io.github.wordbar.ui.library.ActiveBookWordsScreen
@@ -109,10 +121,11 @@ object AppRoutes {
 enum class MainTab(
     val label: String,
     val icon: ImageVector,
+    val outline: ImageVector,
 ) {
-    HOME("学习", Icons.Rounded.School),
-    LIBRARY("词库", Icons.Rounded.Inventory2),
-    STATS("统计", Icons.Rounded.Analytics),
+    HOME("学习", Icons.Rounded.School, Icons.Outlined.School),
+    LIBRARY("词库", Icons.Rounded.Inventory2, Icons.Outlined.Inventory2),
+    STATS("统计", Icons.Rounded.Analytics, Icons.Outlined.Analytics),
 }
 
 /**
@@ -126,9 +139,6 @@ data class PendingNavTarget(
     val confirmOverlayToggle: Boolean = false,
 )
 
-/**
- * 根导航保留主页面各自的状态，并处理子页面的横向切换。
- */
 @Composable
 fun MainNavHost(
     container: AppContainer,
@@ -153,17 +163,24 @@ fun MainNavHost(
     }
 
     @Composable
-    fun Page(content: @Composable () -> Unit) {
+    fun AnimatedContentScope.Page(content: @Composable () -> Unit) {
         val snapshot by container.coordinator.snapshot.collectAsState()
-        Column(Modifier.fillMaxSize().then(
-            if (snapshot.isOverlayRunning) Modifier.navigationBarsPadding() else Modifier
-        )) {
-            Box(Modifier.weight(1f)) { OpaqueRouteSurface(content) }
-            MiniPlayer(container) { navigateSingleTop(AppRoutes.PLAYER) }
+        OpaqueRouteSurface {
+            Column(Modifier.fillMaxSize().then(
+                if (snapshot.isOverlayRunning) Modifier.navigationBarsPadding() else Modifier
+            )) {
+                Box(Modifier.weight(1f).fillMaxWidth(), propagateMinConstraints = true) { content() }
+                MiniPlayer(container) { navigateSingleTop(AppRoutes.PLAYER) }
+            }
         }
     }
 
-    fun navigateToWordDetail(wordId: Long) = navigateSingleTop(AppRoutes.wordDetail(wordId))
+    // 路由仍只保存 ID，当前点选的词条可直接用于详情首帧。
+    var selectedWord by remember { mutableStateOf<WordEntry?>(null) }
+    fun navigateToWordDetail(word: WordEntry) {
+        selectedWord = word
+        navigateSingleTop(AppRoutes.wordDetail(word.id))
+    }
 
     fun popSafely(expectedRoute: String) {
         if (navController.currentBackStackEntry?.destination?.route == expectedRoute &&
@@ -190,6 +207,8 @@ fun MainNavHost(
         onNavigationHandled()
     }
 
+    val direction = if (LocalLayoutDirection.current == LayoutDirection.Ltr) 1 else -1
+    val inset = with(LocalDensity.current) { 36.dp.roundToPx() } * direction
     NavHost(
         navController = navController,
         startDestination = AppRoutes.TABS,
@@ -197,24 +216,30 @@ fun MainNavHost(
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background),
         enterTransition = {
-            slideInHorizontally(
-                animationSpec = tween(durationMillis = 200, easing = FastOutSlowInEasing),
-            ) { it }
+            val appear = fadeIn(tween(180, easing = LinearOutSlowInEasing))
+            when (targetState.destination.route) {
+                AppRoutes.PLAYER -> EnterTransition.None
+                AppRoutes.SETTINGS, AppRoutes.SEARCH -> appear
+                else -> appear + slideInHorizontally(tween(260, easing = LinearOutSlowInEasing)) { inset }
+            }
         },
         exitTransition = {
-            slideOutHorizontally(
-                animationSpec = tween(durationMillis = 200, easing = FastOutSlowInEasing),
-            ) { -(it * 0.22f).toInt() }
+            if (targetState.destination.route == AppRoutes.PLAYER) {
+                scaleOut(playerOpen, targetScale = .94f)
+            } else fadeOut(tween(140))
         },
         popEnterTransition = {
-            slideInHorizontally(
-                animationSpec = tween(durationMillis = 180, easing = FastOutSlowInEasing),
-            ) { -(it * 0.22f).toInt() }
+            if (initialState.destination.route == AppRoutes.PLAYER) {
+                scaleIn(playerClose, initialScale = .94f)
+            } else fadeIn(tween(180))
         },
         popExitTransition = {
-            slideOutHorizontally(
-                animationSpec = tween(durationMillis = 180, easing = FastOutSlowInEasing),
-            ) { it }
+            val leave = fadeOut(tween(160, easing = FastOutLinearInEasing))
+            when (initialState.destination.route) {
+                AppRoutes.PLAYER -> ExitTransition.None
+                AppRoutes.SETTINGS, AppRoutes.SEARCH -> leave
+                else -> leave + slideOutHorizontally(tween(200)) { inset }
+            }
         },
     ) {
         composable(AppRoutes.TABS) {
@@ -230,17 +255,19 @@ fun MainNavHost(
         }
 
         composable(AppRoutes.PLAYER) {
-            OpaqueRouteSurface {
+            PlayerSurface {
                 ListeningScreen(container, onBack = { popSafely(AppRoutes.PLAYER) })
             }
         }
 
         composable(AppRoutes.SEARCH) {
+            val expansion by transition.searchExpansion { it == EnterExitState.Visible }
             Page {
                 SearchScreen(
                     container = container,
                     onBack = { popSafely(AppRoutes.SEARCH) },
                     onNavigateToWordDetail = ::navigateToWordDetail,
+                    searchExpansion = { expansion },
                 )
             }
         }
@@ -273,6 +300,7 @@ fun MainNavHost(
                 WordDetailScreen(
                     wordId = wordId,
                     container = container,
+                    initialWord = selectedWord,
                     onBack = { popSafely(AppRoutes.WORD_DETAIL) },
                 )
             }
@@ -376,12 +404,42 @@ fun MainNavHost(
     }
 }
 
+private val playerOpen = tween<Float>(340)
+private val playerClose = tween<Float>(260, easing = FastOutLinearInEasing)
+
+/** 遮罩留在原页面上，播放器单独升降。由导航进度同时控制，返回时可以原路收起。 */
 @Composable
-private fun OpaqueRouteSurface(
+private fun AnimatedContentScope.PlayerSurface(content: @Composable () -> Unit) {
+    val progress by transition.animateFloat(
+        transitionSpec = { if (targetState == EnterExitState.Visible) playerOpen else playerClose },
+        label = "player_expansion",
+    ) { if (it == EnterExitState.Visible) 1f else 0f }
+    val scrim = MaterialTheme.colorScheme.scrim
+    Box(Modifier.fillMaxSize().drawBehind { drawRect(scrim, alpha = .24f * progress) }) {
+        OpaqueRouteSurface(
+            modifier = Modifier.graphicsLayer {
+                val remaining = (1f - progress).coerceIn(0f, 1f)
+                translationY = size.height * remaining
+                if (remaining > 0f) {
+                    val corner = 24.dp * (remaining * 5f).coerceAtMost(1f)
+                    shape = RoundedCornerShape(topStart = corner, topEnd = corner)
+                    clip = true
+                }
+            },
+            content = content,
+        )
+    }
+}
+
+@Composable
+private fun AnimatedContentScope.OpaqueRouteSurface(
+    modifier: Modifier = Modifier,
     content: @Composable () -> Unit,
 ) {
+    // 返回过程中退出页仍在上层，不能再次触发它的返回、播放或收藏操作。
+    val input = if (transition.targetState == EnterExitState.Visible) Modifier else Modifier.disableDuringExit()
     Surface(
-        modifier = Modifier.fillMaxSize(),
+        modifier = modifier.fillMaxSize().then(input),
         color = MaterialTheme.colorScheme.background,
         content = content,
     )
@@ -395,40 +453,47 @@ private fun MainTabsScreen(
     onSelectTab: (MainTab) -> Unit,
     onNavigateRoute: (String) -> Unit,
 ) {
-    val stateHolder = rememberSaveableStateHolder()
-
+    // 先绘制当前页，统计概览的准备工作留到首帧之后。
+    var prepareStats by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        withFrameNanos { }
+        withFrameNanos { }
+        prepareStats = true
+    }
     Column(
         modifier = Modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background),
     ) {
-        Box(
+        TabPages(
+            selected = selectedTab,
+            retained = MainTab.STATS.takeIf { prepareStats },
             modifier = Modifier
                 .weight(1f)
                 .fillMaxWidth()
                 .background(MaterialTheme.colorScheme.background),
-        ) {
-            stateHolder.SaveableStateProvider(selectedTab) {
-                when (selectedTab) {
-                    MainTab.HOME -> HomeScreen(
-                        onStudy = actions::study,
-                        container = container,
-                        onNavigateToSearch = { onNavigateRoute(AppRoutes.SEARCH) },
-                        onNavigateToSettings = { onNavigateRoute(AppRoutes.SETTINGS) },
-                    )
-                    MainTab.LIBRARY -> LibraryTabScreen(
-                        container = container,
-                        onOpenActiveBook = { onNavigateRoute(AppRoutes.ACTIVE_BOOK) },
-                        onOpenRecentLearned = { onNavigateRoute(AppRoutes.RECENT_LEARNED) },
-                        onOpenAllLearned = { onNavigateRoute(AppRoutes.ALL_LEARNED) },
-                        onOpenWordbooks = { onNavigateRoute(AppRoutes.WORDBOOKS) },
-                    )
-                    MainTab.STATS -> StatsScreen(
-                        container = container,
-                        onOpenStudy = { onSelectTab(MainTab.HOME) },
-                        onOpenBook = { onNavigateRoute(AppRoutes.ACTIVE_BOOK) },
-                    )
-                }
+        ) { tab ->
+            when (tab) {
+                MainTab.HOME -> HomeScreen(
+                    onStudy = actions::study,
+                    preparingStudy = actions.preparingStudy,
+                    container = container,
+                    onNavigateToSearch = { onNavigateRoute(AppRoutes.SEARCH) },
+                    onNavigateToSettings = { onNavigateRoute(AppRoutes.SETTINGS) },
+                )
+                MainTab.LIBRARY -> LibraryTabScreen(
+                    container = container,
+                    onOpenActiveBook = { onNavigateRoute(AppRoutes.ACTIVE_BOOK) },
+                    onOpenRecentLearned = { onNavigateRoute(AppRoutes.RECENT_LEARNED) },
+                    onOpenAllLearned = { onNavigateRoute(AppRoutes.ALL_LEARNED) },
+                    onOpenWordbooks = { onNavigateRoute(AppRoutes.WORDBOOKS) },
+                )
+                MainTab.STATS -> StatsScreen(
+                    container = container,
+                    active = selectedTab == MainTab.STATS,
+                    onOpenStudy = { onSelectTab(MainTab.HOME) },
+                    onOpenBook = { onNavigateRoute(AppRoutes.ACTIVE_BOOK) },
+                )
             }
         }
 
@@ -455,49 +520,7 @@ private fun MinimalBottomBar(
                 .navigationBarsPadding(),
         ) {
             HorizontalDivider(thickness = 1.dp, color = MaterialTheme.colorScheme.outlineVariant)
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(56.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                MainTab.entries.forEach { tab ->
-                    val selected = tab == selectedTab
-                    val iconScale by animateFloatAsState(
-                        targetValue = if (selected) 1.0f else 0.90f,
-                        animationSpec = spring(dampingRatio = 0.65f, stiffness = 600f),
-                        label = "bottom_tab_scale",
-                    )
-                    val iconTint by animateColorAsState(
-                        targetValue = if (selected) {
-                            MaterialTheme.colorScheme.primary
-                        } else {
-                            MaterialTheme.colorScheme.onSurfaceVariant
-                        },
-                        animationSpec = tween(durationMillis = 160),
-                        label = "bottom_tab_tint",
-                    )
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxHeight()
-                            .bounceClickable(pressedScale = 0.90f) { onSelectTab(tab) },
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(
-                            imageVector = tab.icon,
-                            contentDescription = tab.label,
-                            tint = iconTint,
-                            modifier = Modifier
-                                .size(25.dp)
-                                .graphicsLayer {
-                                    scaleX = iconScale
-                                    scaleY = iconScale
-                                },
-                        )
-                    }
-                }
-            }
+            NavigationDock(selectedTab, onSelectTab)
         }
     }
 }

@@ -5,6 +5,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -13,11 +14,23 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewmodel.compose.viewModel
+import io.github.wordbar.data.WordRepository
 import io.github.wordbar.di.AppContainer
 import io.github.wordbar.model.WordEntry
+import io.github.wordbar.ui.components.MenuChevron
 import io.github.wordbar.ui.components.WordListSection
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+
+// 仅保留在这个词表的返回栈条目中，退出词表即释放，不把整本词书写入保存状态。
+private class ActiveBookListState : ViewModel() {
+    var words by mutableStateOf<List<WordEntry>?>(null)
+    var learned by mutableStateOf(emptySet<Long>())
+}
 
 /**
  * 按字母顺序显示在学词书，可筛选已学和未学词。
@@ -26,7 +39,7 @@ import kotlinx.coroutines.withContext
 fun ActiveBookWordsScreen(
     container: AppContainer,
     onBack: () -> Unit,
-    onNavigateToWordDetail: (Long) -> Unit,
+    onNavigateToWordDetail: (WordEntry) -> Unit,
 ) {
     val settings by container.coordinator.settings.collectAsState()
     val snapshot by container.coordinator.snapshot.collectAsState()
@@ -40,21 +53,23 @@ fun ActiveBookWordsScreen(
     val title = activeBookProgress?.dictName?.takeIf { it.isNotBlank() }
         ?: snapshot.dictName.ifBlank { "在学词书" }
 
-    var words by remember { mutableStateOf<List<WordEntry>>(emptyList()) }
-    var learned by remember(effectiveDictKey) { mutableStateOf(emptySet<Long>()) }
+    val state = viewModel(key = effectiveDictKey) { ActiveBookListState() }
+    val words = state.words.orEmpty()
+    val learned = state.learned
     var filter by rememberSaveable(effectiveDictKey) { mutableStateOf(0) }
-    var isLoading by remember { mutableStateOf(true) }
 
     LaunchedEffect(container, effectiveDictKey) {
-        isLoading = true
-        words = withContext(Dispatchers.IO) {
+        // 内置词书只读，自定义词书返回时仍要读取可能更新的内容。
+        if (state.words != null && !effectiveDictKey.startsWith(WordRepository.CUSTOM_BOOK_PREFIX)) {
+            return@LaunchedEffect
+        }
+        state.words = withContext(Dispatchers.IO) {
             container.wordRepository.getActiveBookWordsAlphabetical(effectiveDictKey)
         }
-        isLoading = false
     }
 
     LaunchedEffect(effectiveDictKey, activeBookProgress?.learnedCount) {
-        learned = withContext(Dispatchers.IO) {
+        state.learned = withContext(Dispatchers.IO) {
             container.wordRepository.loadDictPool(effectiveDictKey).progressById.filterValues { it.isLearned }.keys
         }
     }
@@ -69,12 +84,15 @@ fun ActiveBookWordsScreen(
         sections = sections,
         onBack = onBack,
         onNavigateToWordDetail = onNavigateToWordDetail,
-        emptyText = if (isLoading) "" else listOf("当前词书暂无单词", "还没有已学单词", "没有未学单词")[filter],
+        emptyText = if (state.words == null) "" else listOf("当前词书暂无单词", "还没有已学单词", "没有未学单词")[filter],
         extraTopBarAction = {
             val choices = listOf("全部", "已学", "未学")
             var expanded by remember { mutableStateOf(false) }
             Box {
-                TextButton({ expanded = true }) { Text("${choices[filter]} ▾") }
+                TextButton({ expanded = true }) {
+                    Text(choices[filter])
+                    MenuChevron(expanded, Modifier.size(18.dp))
+                }
                 DropdownMenu(expanded, onDismissRequest = { expanded = false }) {
                     choices.forEachIndexed { i, label ->
                         DropdownMenuItem(text = { Text(label) }, onClick = { filter = i; expanded = false })

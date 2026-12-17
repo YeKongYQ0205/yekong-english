@@ -65,7 +65,7 @@ fun WordbookDetailScreen(
     bookId: String,
     container: AppContainer,
     onBack: () -> Unit,
-    onNavigateToWordDetail: (Long) -> Unit,
+    onNavigateToWordDetail: (WordEntry) -> Unit,
     onListen: (String, List<WordEntry>) -> Unit,
 ) {
     val wordbooks by remember(container) {

@@ -63,6 +63,7 @@ import io.github.wordbar.model.ReadingPlan.Companion.GAP_STEP_MS
 import io.github.wordbar.model.ReadingPlan.Companion.clampGapMs
 import io.github.wordbar.model.ReadingPlans
 import io.github.wordbar.model.standardGapMs
+import io.github.wordbar.ui.components.MenuChevron
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
@@ -319,6 +320,7 @@ private fun PlanEditor(
         val lightSurface = MaterialTheme.colorScheme.surface.luminance() > 0.5f
         SideEffect {
             val window = (view.parent as? DialogWindowProvider)?.window ?: return@SideEffect
+            window.setWindowAnimations(0)
             WindowCompat.getInsetsController(window, view).apply {
                 isAppearanceLightStatusBars = lightSurface
                 isAppearanceLightNavigationBars = lightSurface
@@ -563,7 +565,7 @@ private fun KindMenu(
         TextButton(onClick = { expanded = true }, enabled = enabled) {
             if (adding) Icon(Icons.Rounded.Add, null, Modifier.size(20.dp))
             Text(label, fontSize = 16.sp)
-            if (!adding) Icon(Icons.Rounded.ArrowDropDown, null)
+            if (!adding) MenuChevron(expanded)
         }
         DropdownMenu(expanded, onDismissRequest = { expanded = false }) {
             ReadingKind.entries.forEach { kind ->
