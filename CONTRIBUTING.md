@@ -1,16 +1,16 @@
-# 夜空英语 v1.2 构建与发布指南
+# 夜空英语 v1.3 构建与发布指南
 
 安装、使用和换机步骤见[用户指南](README.md)。本页供维护者复现构建、验证词库和核对发布文件。
 
 ## 发布标识
 
-| 项目 | v1.2 的取值 |
+| 项目 | v1.3 的取值 |
 | --- | --- |
 | 应用名称与应用 ID | 夜空英语 · `io.github.wordbar` |
-| 版本名与 Git 标签 | `v1.2` |
-| Android 版本码 | `9` |
+| 版本名与 Git 标签 | `v1.3` |
+| Android 版本码 | `10` |
 | 最低系统 / 目标 API / 编译 API | Android 8.0（API 26） / 35 / 36 |
-| 安装包和校验文件 | `yekong-english-v1.2.apk`、`yekong-english-v1.2.apk.sha256` |
+| 安装包和校验文件 | `yekong-english-v1.3.apk`、`yekong-english-v1.3.apk.sha256` |
 
 [应用构建配置](app/build.gradle.kts)中的 `versionName` 已含前缀 `v`。设置页和「关于应用」都读取 `BuildConfig.VERSION_NAME`。创建标签或命名文件时，直接使用完整版本名。后续发布需递增 `versionCode`，同时更新版本名、标签和文档。
 
@@ -68,9 +68,9 @@ Get-FileHash -Algorithm SHA256 -LiteralPath $apk
 
 | 文件 | 用途 |
 | --- | --- |
-| `release/yekong-english-v1.2.apk` | 将验签通过的 `app-release.apk` 复制到此处，供用户安装。 |
-| `release/yekong-english-v1.2.apk.sha256` | 记录最终文件的 SHA-256 和文件名，随 APK 提供。 |
-| `release/internal/yekong-english-v1.2-mapping.zip` | 单独压缩保存 `app/build/outputs/mapping/release/mapping.txt`，仅供维护者还原崩溃堆栈。 |
+| `release/yekong-english-v1.3.apk` | 将验签通过的 `app-release.apk` 复制到此处，供用户安装。 |
+| `release/yekong-english-v1.3.apk.sha256` | 记录最终文件的 SHA-256 和文件名，随 APK 提供。 |
+| `release/internal/yekong-english-v1.3-mapping.zip` | 单独压缩保存 `app/build/outputs/mapping/release/mapping.txt`，仅供维护者还原崩溃堆栈。 |
 
 发布前应逐项确认以下行为。
 
@@ -95,7 +95,7 @@ Get-FileHash -Algorithm SHA256 -LiteralPath $apk
 ### 在 GitHub Actions 中签名发布
 
 1. 在仓库的 Actions Secrets 配置密钥库的 Base64 内容 `WORDBAR_KEYSTORE_BASE64`、`WORDBAR_STORE_PASSWORD`、`WORDBAR_KEY_ALIAS` 和 `WORDBAR_KEY_PASSWORD`。
-2. 确认新版本的代码和文档已合入 `main` 且 Android CI 通过。打开 [Release APK](.github/workflows/release.yml)，在 Actions 中选择 **Run workflow**，选中 `main`，填写与 `versionName` 一致的新版本名（如 `v1.2`）。由工作流创建标签，请勿提前打标签。
+2. 确认新版本的代码和文档已合入 `main` 且 Android CI 通过。打开 [Release APK](.github/workflows/release.yml)，在 Actions 中选择 **Run workflow**，选中 `main`，填写与 `versionName` 一致的新版本名（如 `v1.3`）。由工作流创建标签，请勿提前打标签。
 3. 确认后执行。工作流先检查版本格式、标签是否已存在以及签名配置是否齐全，随后运行测试、Lint 和词库检查。密钥库只在签名步骤临时还原，步骤结束后删除。
 4. 安装包版本、首发证书和内置词库全部通过核验后，工作流会在本次构建的提交上创建标签并公开发布 APK 和校验文件。发布后请核对下载文件并补充本次更新说明。
 

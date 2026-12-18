@@ -15,8 +15,8 @@ android {
         minSdk = 26
         targetSdk = 35
         // Android 使用递增的版本码判断升级，界面和发布标签共用版本名。
-        versionCode = 9
-        versionName = "v1.2"
+        versionCode = 10
+        versionName = "v1.3"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
