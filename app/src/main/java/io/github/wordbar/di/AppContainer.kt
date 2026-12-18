@@ -27,6 +27,7 @@ import io.github.wordbar.engine.WidgetSyncBridge
 import io.github.wordbar.engine.WordPlaybackCoordinator
 import io.github.wordbar.widget.DebouncedWidgetSyncBridge
 import io.github.wordbar.widget.GlanceWidgetSyncHelper
+import io.github.wordbar.update.createUpdates
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -36,6 +37,7 @@ class AppContainer(context: Context) {
     private val appContext = context.applicationContext
 
     val appScope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    internal val updates by lazy { createUpdates(appContext, appScope) }
 
     internal val revealWindow = io.github.wordbar.engine.RevealWindow()
     internal val readingProgress = MutableStateFlow<ReadingFrame?>(null)

@@ -31,3 +31,6 @@
 -keep class io.github.wordbar.widget.WidgetRefreshWorker {
     public <init>(android.content.Context, androidx.work.WorkerParameters);
 }
+-keep class io.github.wordbar.update.ReleaseCheckWorker {
+    public <init>(android.content.Context, androidx.work.WorkerParameters);
+}

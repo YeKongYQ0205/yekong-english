@@ -11,6 +11,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -29,7 +31,6 @@ import kotlinx.coroutines.withContext
 // 仅保留在这个词表的返回栈条目中，退出词表即释放，不把整本词书写入保存状态。
 private class ActiveBookListState : ViewModel() {
     var words by mutableStateOf<List<WordEntry>?>(null)
-    var learned by mutableStateOf(emptySet<Long>())
 }
 
 /**
@@ -46,7 +47,7 @@ fun ActiveBookWordsScreen(
 
     val activeBookProgress by remember(container, settings.dictKey) {
         container.wordRepository.observeActiveBookProgress(settings.dictKey)
-    }.collectAsState(initial = null)
+    }.collectAsState(initial = null, context = Dispatchers.Default)
 
     // 切换词书期间设置与播放快照可能先后更新，标题和词表应指向同一本书。
     val effectiveDictKey = activeBookProgress?.dictKey ?: settings.dictKey
@@ -55,8 +56,7 @@ fun ActiveBookWordsScreen(
 
     val state = viewModel(key = effectiveDictKey) { ActiveBookListState() }
     val words = state.words.orEmpty()
-    val learned = state.learned
-    var filter by rememberSaveable(effectiveDictKey) { mutableStateOf(0) }
+    var filter by rememberSaveable(effectiveDictKey) { mutableIntStateOf(0) }
 
     LaunchedEffect(container, effectiveDictKey) {
         // 内置词书只读，自定义词书返回时仍要读取可能更新的内容。
@@ -68,13 +68,18 @@ fun ActiveBookWordsScreen(
         }
     }
 
-    LaunchedEffect(effectiveDictKey, activeBookProgress?.learnedCount) {
-        state.learned = withContext(Dispatchers.IO) {
-            container.wordRepository.loadDictPool(effectiveDictKey).progressById.filterValues { it.isLearned }.keys
-        }
+    // “全部”不需要学习记录。仅在筛选时观察本书的已学拼写，无需重建播放队列。
+    val learned = if (filter == 0) emptySet() else key(effectiveDictKey) {
+        remember(container, effectiveDictKey) {
+            container.wordRepository.observeBookLearnedLowers(effectiveDictKey)
+        }.collectAsState(initial = null, context = Dispatchers.Default).value
     }
     val sections = remember(words, filter, learned) {
-        val visible = if (filter == 0) words else words.filter { (it.id in learned) == (filter == 1) }
+        val visible = when {
+            filter == 0 -> words
+            learned == null -> emptyList()
+            else -> words.filter { (it.wordLower in learned) == (filter == 1) }
+        }
         if (visible.isEmpty()) emptyList() else listOf(WordListSection(headerTitle = null, words = visible))
     }
 
@@ -84,7 +89,7 @@ fun ActiveBookWordsScreen(
         sections = sections,
         onBack = onBack,
         onNavigateToWordDetail = onNavigateToWordDetail,
-        emptyText = if (state.words == null) "" else listOf("当前词书暂无单词", "还没有已学单词", "没有未学单词")[filter],
+        emptyText = if (state.words == null || learned == null) "" else listOf("当前词书暂无单词", "还没有已学单词", "没有未学单词")[filter],
         extraTopBarAction = {
             val choices = listOf("全部", "已学", "未学")
             var expanded by remember { mutableStateOf(false) }

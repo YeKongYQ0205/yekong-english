@@ -5,6 +5,8 @@
     <string name="channel_overlay_desc">在通知栏暂停、继续和切词。</string>
     <string name="channel_reminder_name">开机恢复提醒</string>
     <string name="channel_reminder_desc">设备重启后提醒继续学习。</string>
+    <string name="channel_updates_name">版本更新</string>
+    <string name="channel_updates_desc">夜空英语发布正式版时提醒查看更新内容。</string>
     <string name="widget_compact_label">夜空英语 · 4x1 词条</string>
     <string name="widget_card_label">夜空英语 · 4x2 卡片</string>
     <string name="widget_add_hint">请长按桌面空白处添加「%1$s」小组件</string>

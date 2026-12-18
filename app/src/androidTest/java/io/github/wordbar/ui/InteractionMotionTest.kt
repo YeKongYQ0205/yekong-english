@@ -577,6 +577,30 @@ class InteractionMotionTest {
         ui.runOnIdle { assertTrue(saved) }
     }
 
+    @Test fun activeBookFiltersShowTheMatchingBookCountsAndReturnToAllWords() {
+        val app = InstrumentationRegistry.getInstrumentation().targetContext.applicationContext as WordBarApplication
+        ui.setContent { WordBarTheme { MainNavHost(app.container, initialTab = MainTab.LIBRARY) } }
+        ui.onNodeWithText("在学词书").performClick()
+        val book = runBlocking {
+            app.container.wordRepository.getActiveBookProgress(app.container.coordinator.settings.value.dictKey)
+        }
+        fun expectCount(count: Int, empty: String) {
+            val text = if (count == 0) empty else "$count 词"
+            ui.waitUntil(10_000) { ui.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty() }
+            ui.onNodeWithText(text).assertIsDisplayed()
+        }
+        expectCount(book.totalCount, "当前词书暂无单词")
+        ui.onNodeWithText("全部").performClick()
+        ui.onNodeWithText("已学").performClick()
+        expectCount(book.learnedCount, "还没有已学单词")
+        ui.onNodeWithText("已学").performClick()
+        ui.onNodeWithText("未学").performClick()
+        expectCount(book.unlearnedCount, "没有未学单词")
+        ui.onNodeWithText("未学").performClick()
+        ui.onNodeWithText("全部").performClick()
+        expectCount(book.totalCount, "当前词书暂无单词")
+    }
+
     @Test fun openingWordDetailAndReturningKeepsTheSelectedWordOnScreen() {
         val app = InstrumentationRegistry.getInstrumentation().targetContext.applicationContext as WordBarApplication
         ui.setContent { WordBarTheme { MainNavHost(app.container, initialTab = MainTab.LIBRARY) } }

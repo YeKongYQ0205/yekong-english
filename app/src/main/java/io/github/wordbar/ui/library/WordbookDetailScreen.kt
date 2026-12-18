@@ -68,16 +68,13 @@ fun WordbookDetailScreen(
     onNavigateToWordDetail: (WordEntry) -> Unit,
     onListen: (String, List<WordEntry>) -> Unit,
 ) {
-    val wordbooks by remember(container) {
-        container.wordRepository.observeWordbooks()
-    }.collectAsState(initial = emptyList())
+    val bookMeta by remember(container, bookId) {
+        container.wordRepository.observeWordbookHeader(bookId)
+    }.collectAsState(initial = null)
     val wordsState by remember(container, bookId) {
         container.wordRepository.observeWordsInWordbook(bookId)
-    }.collectAsState(initial = null)
+    }.collectAsState(initial = null, context = Dispatchers.Default)
 
-    val bookMeta = remember(wordbooks, bookId) {
-        wordbooks.firstOrNull { it.id == bookId }
-    }
     // 默认生词本和星标共享成员关系，按固定标识识别，避免依赖显示名称。
     val isDefaultBook = bookId == WordbookIds.DEFAULT_VOCAB || (bookMeta?.isDefault == true)
     val title = bookMeta?.name ?: if (isDefaultBook) WordbookIds.DEFAULT_VOCAB_NAME else "单词本"

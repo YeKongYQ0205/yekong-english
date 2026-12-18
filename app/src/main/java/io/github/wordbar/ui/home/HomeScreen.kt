@@ -62,6 +62,7 @@ import io.github.wordbar.model.StudySessionMode
 import io.github.wordbar.ui.components.ActivePulseDot
 import io.github.wordbar.ui.components.BounceSurface
 import io.github.wordbar.ui.profile.ProfileAvatar
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlin.math.abs
 
@@ -77,7 +78,7 @@ fun HomeScreen(
     val settings by container.coordinator.settings.collectAsState()
     val bookProgress by remember(container, settings.dictKey) {
         container.wordRepository.observeActiveBookProgress(settings.dictKey)
-    }.collectAsState(initial = null)
+    }.collectAsState(initial = null, context = Dispatchers.Default)
 
     // 首页进度以当前词书为准，临时播放列表的长度不能作为词书总数。
     val unlearnedCount = bookProgress?.unlearnedCount ?: snapshot.activeBookUnlearnedCount

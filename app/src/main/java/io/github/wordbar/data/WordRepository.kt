@@ -2,6 +2,7 @@ package io.github.wordbar.data
 
 import io.github.wordbar.data.catalog.CatalogDao
 import io.github.wordbar.data.catalog.CatalogWordEntity
+import io.github.wordbar.data.catalog.WordIdKey
 import io.github.wordbar.data.user.BookProgressRow
 import io.github.wordbar.data.user.BookDailyRow
 import io.github.wordbar.data.user.LegacyAssignment
@@ -25,11 +26,14 @@ import io.github.wordbar.model.StatsSummary
 import io.github.wordbar.model.TransItem
 import io.github.wordbar.model.WordEntry
 import io.github.wordbar.model.WordProgress
+import io.github.wordbar.model.WordbookHeader
 import io.github.wordbar.model.WordbookIds
 import io.github.wordbar.model.WordbookMeta
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onStart
@@ -42,18 +46,32 @@ import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.max
 
 object SearchQueryHelper {
+    // 两个词库共享排序规则。索引扫描与全表扫描的遍历顺序不同，用 id 稳定同序号的结果。
+    private const val ORDER = """
+        ORDER BY CASE
+            WHEN word_lower = :rawLower THEN 0
+            WHEN instr(word_lower, :rawLower) = 1 THEN 1
+            WHEN instr(word_lower, :rawLower) > 1 THEN 2
+            ELSE 3
+        END, seq_index, id
+        LIMIT :limit
+    """
+    internal const val SPELLINGS = " AND (:dictKey IS NULL OR dict_key = :dictKey) " + ORDER
+    internal const val FULL = """
+        WHERE (:dictKey IS NULL OR dict_key = :dictKey)
+          AND (instr(word_lower, :rawLower) > 0 OR CASE
+              WHEN :escapedRaw IS NULL THEN instr(trans_json, :rawLower) > 0
+              ELSE trans_json LIKE '%' || :escapedRaw || '%' ESCAPE '\' END)
+    """ + ORDER
+
     fun escapeLike(raw: String): String {
-        val sb = StringBuilder(raw.length)
-        for (ch in raw) {
-            when (ch) {
-                '\\', '%', '_' -> {
-                    sb.append('\\')
-                    sb.append(ch)
-                }
-                else -> sb.append(ch)
+        if (raw.none { it == '\\' || it == '%' || it == '_' }) return raw
+        return buildString {
+            for (ch in raw) {
+                if (ch == '\\' || ch == '%' || ch == '_') append('\\')
+                append(ch)
             }
         }
-        return sb.toString()
     }
 
     /**
@@ -85,6 +103,7 @@ interface WordRepository {
     suspend fun getWordByLower(wordLower: String): WordEntry? = null
     suspend fun getWordsForDict(dictKey: String, limit: Int = 200, offset: Int = 0): List<WordEntry> = emptyList()
     suspend fun getActiveBookWordsAlphabetical(dictKey: String): List<WordEntry> = emptyList()
+    fun observeBookLearnedLowers(dictKey: String): Flow<Set<String>> = flowOf(emptySet())
     suspend fun getActiveBookProgress(dictKey: String): ActiveBookProgress =
         ActiveBookProgress(dictKey = dictKey, dictName = dictKey, totalCount = 0, learnedCount = 0)
     fun observeActiveBookProgress(dictKey: String): Flow<ActiveBookProgress> =
@@ -129,6 +148,7 @@ interface WordRepository {
     suspend fun getLearnedDateCounts(): List<DateWordCount> = emptyList()
     /** 传入 null 表示所有学习日期，空集合表示不选任何日期。 */
     suspend fun getLearnedWordsByDates(dateKeys: Set<String>? = null): List<Pair<String, WordEntry>> = emptyList()
+    suspend fun getBookLearnedWordsOn(dictKey: String, dateKey: String): List<WordEntry> = emptyList()
     fun observeLearnedWordCount(): Flow<Int> = flowOf(0)
     fun observeLifetimeCount(): Flow<Int> = observeLearnedWordCount()
     fun observeRecentLearnedCount(dateKeys: Set<String>): Flow<Int> = flowOf(0)
@@ -137,6 +157,10 @@ interface WordRepository {
     suspend fun ensureDefaultWordbook() {}
     suspend fun getAllWordbooks(): List<WordbookMeta> = emptyList()
     fun observeWordbooks(): Flow<List<WordbookMeta>> = flowOf(emptyList())
+    fun observeWordbookCount(): Flow<Int> = observeWordbooks().map { it.size }
+    fun observeWordbookHeader(bookId: String): Flow<WordbookHeader?> = observeWordbooks().map { books ->
+        books.firstOrNull { it.id == bookId }?.let { WordbookHeader(it.name, it.isDefault) }
+    }
     suspend fun createWordbook(name: String, nowMillis: Long = System.currentTimeMillis()): WordbookMeta =
         WordbookMeta(id = "", name = name, isDefault = false, wordCount = 0, createdMillis = nowMillis)
     suspend fun renameWordbook(bookId: String, newName: String) {}
@@ -251,16 +275,20 @@ class RoomWordRepository(
     }
 
     override suspend fun getAllDicts(): List<DictMeta> {
-        val learned = userDao.allBookProgress().filter { !it.progress.learnedDate.isNullOrBlank() }
-            .groupBy({ it.dictKey }, { it.progress.wordLower }).mapValues { it.value.toHashSet() }
-
-        fun meta(key: String, name: String, total: Int, lowers: List<String>, custom: Boolean): DictMeta =
-            DictMeta(key, name, total, lowers.count { learned[key]?.contains(it) == true }.coerceAtMost(total), custom)
+        val learned = userDao.learnedWordsByBook()
+        suspend fun meta(key: String, name: String, total: Int, custom: Boolean): DictMeta {
+            val count = learned[key]?.let { known ->
+                // 没有已学记录的词书无需读取拼写。导入词书的重复词条仍按条计数。
+                val lowers = if (custom) userDao.getCustomWordLowers(key) else getCatalogLowersCached(key)
+                lowers.count { it in known }
+            } ?: 0
+            return DictMeta(key, name, total, count.coerceAtMost(total), custom)
+        }
 
         return catalogDao.getAllBooks().map {
-            meta(it.dictKey, it.name, it.wordCount, getCatalogLowersCached(it.dictKey), custom = false)
+            meta(it.dictKey, it.name, it.wordCount, custom = false)
         } + userDao.getAllCustomBooks().map {
-            meta(it.dictKey, it.name, it.wordCount, userDao.getCustomWordLowers(it.dictKey), custom = true)
+            meta(it.dictKey, it.name, it.wordCount, custom = true)
         }
     }
 
@@ -268,6 +296,8 @@ class RoomWordRepository(
     private val progressLock = Mutex()
     private val progressRevision = MutableStateFlow(0L)
     private var activeBook: ActiveBookProgress? = null
+    // 在 progressLock 内只保留最近一本预装词书的顺序。进度和可被替换的导入词书始终重读。
+    private var catalogOrder: Pair<String, List<WordIdKey>>? = null
     // 导入的数据可能含有同一拼写的多条记录。
     private var unlearnedCounts = HashMap<String, Int>()
 
@@ -293,16 +323,19 @@ class RoomWordRepository(
             val catalog = catalogDao.getBook(dictKey) ?: catalogDao.getAllBooks().firstOrNull()
             ActiveBookProgress(catalog?.dictKey ?: dictKey, catalog?.name ?: dictKey, catalog?.wordCount ?: 0, 0)
         }
-        val pairs = if (custom != null) userDao.getCustomWordIds(book.dictKey) else catalogDao.getWordIdsForDict(book.dictKey)
+        val pairs = if (custom != null) userDao.getCustomWordIds(book.dictKey) else {
+            catalogOrder?.takeIf { it.first == book.dictKey }?.second
+                ?: catalogDao.getWordIdsForDict(book.dictKey).also { catalogOrder = book.dictKey to it }
+        }
         val offset = if (custom != null) WordRepository.CUSTOM_ID_OFFSET else 0L
-        val progress = userDao.bookProgress(book.dictKey).associate { it.progress.wordLower to it.progress }
+        val progress = userDao.bookProgress(book.dictKey).associateBy { it.progress.wordLower }
         val byId = HashMap<Long, WordProgress>(minOf(progress.size, pairs.size))
         val remaining = HashMap<String, Int>(pairs.size)
         var learned = 0
         val ids = LongArray(pairs.size) { index ->
             val (rawId, lower) = pairs[index]
             val id = rawId + offset
-            val item = progress[lower]?.toModel()
+            val item = progress[lower]?.progress?.toModel()
             if (item != null) byId[id] = item
             if (item?.isLearned == true) learned++ else remaining[lower] = (remaining[lower] ?: 0) + 1
             id
@@ -354,27 +387,57 @@ class RoomWordRepository(
     override fun observeActiveBookProgress(dictKey: String): Flow<ActiveBookProgress> =
         progressRevision.map { getActiveBookProgress(dictKey) }
 
+    override fun observeBookLearnedLowers(dictKey: String): Flow<Set<String>> =
+        userDao.observeBookLearnedLowers(dictKey).distinctUntilChanged().map { it.toHashSet() }
+
     override suspend fun searchWords(query: String, dictKey: String?, limit: Int): List<WordEntry> {
         val trimmed = query.trim()
-        if (trimmed.isEmpty()) return emptyList()
+        if (trimmed.isEmpty() || limit <= 0) return emptyList()
         val rawLower = trimmed.lowercase()
-        val escapedLower = SearchQueryHelper.escapeLike(rawLower)
-        val escapedRaw = SearchQueryHelper.escapeLike(trimmed)
+        // 纯中文和符号直接查找字面值。含英文的释义仍按 LIKE 忽略大小写。
+        val escapedRaw = if (trimmed == rawLower && rawLower.none { it in 'a'..'z' }) null
+        else SearchQueryHelper.escapeLike(trimmed)
+        val queryLimit = (limit * 3L).coerceIn(100L, Int.MAX_VALUE.toLong()).toInt()
+        val results = LinkedHashMap<String, WordEntry>()
 
-        val queryLimit = (limit * 3).coerceAtLeast(100)
-        val results = mutableListOf<WordEntry>()
-        if (dictKey == null || !dictKey.startsWith(WordRepository.CUSTOM_BOOK_PREFIX)) {
-            results += catalogDao.searchWords(dictKey, rawLower, escapedLower, escapedRaw, queryLimit)
-                .map { it.toModel(json) }
-                .filter { SearchQueryHelper.matchesWord(it, trimmed) }
+        // 短前缀用索引范围查找，较长的词根只扫描拼写索引。预装词库中超过 7 个字母的
+        // 子串均不足默认的一页。任何不足一页的情况都回到完整搜索。
+        val pattern = when {
+            rawLower.length > 7 || !rawLower.all { it in 'a'..'z' } -> null
+            rawLower.length <= 2 -> "$rawLower*"
+            else -> "*$rawLower*"
         }
-        if (dictKey == null || dictKey.startsWith(WordRepository.CUSTOM_BOOK_PREFIX)) {
-            results += userDao.searchCustomWords(dictKey, rawLower, escapedLower, escapedRaw, queryLimit)
-                .map { it.toModel(json) }
-                .filter { SearchQueryHelper.matchesWord(it, trimmed) }
+        suspend fun <T> collect(
+            spellings: suspend (String) -> List<T>,
+            full: suspend () -> List<T>,
+            spelling: (T) -> String,
+            decode: (T) -> WordEntry,
+        ) {
+            val head = pattern?.let { spellings(it).distinctBy(spelling) }.orEmpty()
+            val rows = if (head.size >= limit) head.take(limit) else full()
+            for (row in rows) {
+                val key = spelling(row)
+                if (key in results) continue
+                val entry = decode(row)
+                if (SearchQueryHelper.matchesWord(entry, trimmed)) results[key] = entry
+            }
         }
-        return results
-            .distinctBy { it.wordLower }
+        val custom = dictKey?.startsWith(WordRepository.CUSTOM_BOOK_PREFIX)
+        if (custom != true) {
+            collect(
+                { catalogDao.searchSpellings(dictKey, rawLower, it, queryLimit) },
+                { catalogDao.searchWords(dictKey, rawLower, escapedRaw, queryLimit) },
+                CatalogWordEntity::wordLower,
+            ) { it.toModel(json) }
+        }
+        if (custom != false) {
+            collect(
+                { userDao.searchCustomSpellings(dictKey, rawLower, it, queryLimit) },
+                { userDao.searchCustomWords(dictKey, rawLower, escapedRaw, queryLimit) },
+                CustomWordEntity::wordLower,
+            ) { it.toModel(json) }
+        }
+        return results.values
             .sortedBy {
                 when {
                     it.wordLower == rawLower -> 0
@@ -512,31 +575,16 @@ class RoomWordRepository(
     }
 
     override suspend fun getLearnedDateCounts(): List<DateWordCount> {
-        val learnedRows = userDao.getAllLearnedProgress()
-        if (learnedRows.isEmpty()) return emptyList()
-        val existingLowers = resolveExistingLowers(learnedRows.map { it.wordLower })
-        val countsByDate = LinkedHashMap<String, Int>()
-        for (row in learnedRows) {
-            val date = row.learnedDate
-            if (date.isNullOrBlank() || row.wordLower !in existingLowers) continue
-            countsByDate[date] = (countsByDate[date] ?: 0) + 1
-        }
-        return countsByDate.entries
-            .sortedByDescending { it.key }
-            .map { DateWordCount(dateKey = it.key, count = it.value) }
+        val dates = userDao.learnedDatesByWord()
+        return resolveExistingLowers(dates.keys).groupingBy { dates.getValue(it) }.eachCount()
+            .map { (date, count) -> DateWordCount(date, count) }
+            .sortedByDescending { it.dateKey }
     }
 
     override suspend fun getLearnedWordsByDates(dateKeys: Set<String>?): List<Pair<String, WordEntry>> {
-        val learned = if (dateKeys == null) {
-            userDao.getAllLearnedProgress()
-        } else {
-            dateKeys.chunked(500).flatMap { userDao.getLearnedProgressByDates(it) }
-        }
-        val rows = learned.sortedWith(
-            compareByDescending<WordProgressEntity> { it.learnedDate.orEmpty() }
-                .thenByDescending { it.learnedMillis }
-                .thenBy { it.wordLower },
-        )
+        // 先按日期倒序分批，批内沿用数据库的日期、时间和拼写顺序，无需对所有单词二次排序。
+        val rows = if (dateKeys == null) userDao.getAllLearnedProgress()
+        else dateKeys.sortedDescending().chunked(QUERY_BATCH).flatMap { userDao.getLearnedProgressByDates(it) }
         if (rows.isEmpty()) return emptyList()
         val resolved = resolveWordEntriesByLowers(rows.map { it.wordLower })
         return rows.mapNotNull { row ->
@@ -546,26 +594,40 @@ class RoomWordRepository(
         }
     }
 
+    override suspend fun getBookLearnedWordsOn(dictKey: String, dateKey: String): List<WordEntry> {
+        // 分书的首次学习日期和释义都可能与全局不同。只取当天的拼写，不改动播放中的词池。
+        val times = userDao.learnedTimesOn(dictKey, dateKey)
+        if (times.isEmpty()) return emptyList()
+        val batches = times.keys.chunked(QUERY_BATCH)
+        val words = if (dictKey.startsWith(WordRepository.CUSTOM_BOOK_PREFIX)) {
+            batches.flatMap { userDao.getCustomWordsByLowers(dictKey, it) }
+                .sortedBy { it.seqIndex }.distinctBy { it.wordLower }.map { it.toModel(json) }
+        } else {
+            batches.flatMap { catalogDao.getWordsByLowers(dictKey, it) }
+                .sortedBy { it.seqIndex }.map { it.toModel(json) }
+        }
+        // 相同学习时间沿用书内顺序。
+        return words.sortedByDescending { times.getValue(it.wordLower).coerceAtLeast(0L) }
+    }
+
     // 累计学习数包含删除自定义词书后仍保留的学习记录。
     override fun observeLifetimeCount(): Flow<Int> = userDao.observeLifetimeCount()
 
-    override fun observeLearnedWordCount(): Flow<Int> = learnedCounts(null)
+    override fun observeLearnedWordCount(): Flow<Int> = learnedCounts(userDao.observeLearnedLowers())
 
-    override fun observeRecentLearnedCount(dateKeys: Set<String>): Flow<Int> =
-        if (dateKeys.isEmpty()) flowOf(0) else learnedCounts(dateKeys)
-
-    private fun learnedCounts(dates: Set<String>?) =
-        combine(userDao.observeAllProgress(), userDao.observeAllCustomBooks()) { progress, _ ->
-            countLearned(progress, dates)
-        }
-
-    private suspend fun countLearned(progress: List<WordProgressEntity>, dates: Set<String>? = null): Int {
-        val words = progress.mapNotNull { row ->
-            val date = row.learnedDate
-            if (!date.isNullOrBlank() && (dates == null || date in dates)) row.wordLower else null
-        }
-        return resolveExistingLowers(words).size
+    override fun observeRecentLearnedCount(dateKeys: Set<String>): Flow<Int> {
+        val dates = dateKeys.filterNot { it.isBlank() }
+        if (dates.isEmpty()) return flowOf(0)
+        val lowers = if (dates.size <= QUERY_BATCH) userDao.observeLearnedLowersByDates(dates)
+        else combine(dates.chunked(QUERY_BATCH).map(userDao::observeLearnedLowersByDates)) { it.flatMap { batch -> batch } }
+        return learnedCounts(lowers)
     }
+
+    // 回顾只改次数和时间，拼写列表不变时无需再次核对词库。自定义词书变动仍要重新核对。
+    private fun learnedCounts(lowers: Flow<List<String>>) =
+        combine(lowers.distinctUntilChanged(), userDao.observeAllCustomBooks()) { words, _ ->
+            resolveExistingLowers(words).size
+        }
 
     // 维护默认生词本与自建单词本。
     override suspend fun ensureDefaultWordbook() {
@@ -597,6 +659,12 @@ class RoomWordRepository(
             mapWordbooksWithExistingCounts(books, entries)
         }.onStart { ensureDefaultWordbook() }
     }
+
+    override fun observeWordbookCount(): Flow<Int> =
+        userDao.observeWordbookCount().onStart { ensureDefaultWordbook() }
+
+    override fun observeWordbookHeader(bookId: String): Flow<WordbookHeader?> =
+        userDao.observeWordbookHeader(bookId).onStart { ensureDefaultWordbook() }
 
     private suspend fun mapWordbooksWithExistingCounts(
         books: List<WordbookEntity>,
@@ -729,7 +797,7 @@ class RoomWordRepository(
 
     override fun observeWordsInWordbook(bookId: String): Flow<List<WordEntry>> {
         return combine(
-            userDao.observeWordbookWordLowers(bookId),
+            userDao.observeWordbookWordLowers(bookId).distinctUntilChanged(),
             userDao.observeAllCustomBooks(),
         ) { lowers, _ ->
             resolveOrderedWordEntries(lowers)
@@ -737,11 +805,11 @@ class RoomWordRepository(
     }
 
     override suspend fun getAllWordbookExportData(): Pair<List<WordbookMeta>, Map<String, List<Pair<String, Long>>>> {
-        val books = getAllWordbooks()
-        val grouped = userDao.getAllWordbookEntries()
-            .groupBy { it.bookId }
-            .mapValues { (_, entries) -> entries.map { it.wordLower to it.addedMillis } }
-        return books to grouped
+        ensureDefaultWordbook()
+        val books = userDao.getAllWordbooks()
+        val entries = userDao.getAllWordbookEntries()
+        return mapWordbooksWithExistingCounts(books, entries) to
+            entries.groupBy({ it.bookId }, { it.wordLower to it.addedMillis })
     }
 
     // 维护搜索历史。
@@ -808,8 +876,9 @@ class RoomWordRepository(
         else userDao.saveBookDays(listOf(BookDailyRow(dictKey, next)))
     }
 
-    override suspend fun getStatsSummary(rangeDays: Int, today: LocalDate): StatsSummary =
-        StatsCalculator.buildSummary(getAllDailyStats(), countLearned(userDao.getAllProgress()), today, rangeDays)
+    override suspend fun getStatsSummary(rangeDays: Int, today: LocalDate): StatsSummary {
+        return StatsCalculator.buildSummary(getAllDailyStats(), observeLearnedWordCount().first(), today, rangeDays)
+    }
 
     // 计时器可单独改变每日时长，更新统计时还要观察每日记录。
     override fun observeStatsSummary(rangeDays: Int): Flow<StatsSummary> =
@@ -1091,23 +1160,29 @@ class RoomWordRepository(
         }
     }
 
-    private suspend fun resolveExistingLowers(wordLowers: List<String>): Set<String> {
+    // 大批量核对时只保留只读词库的去重拼写，不缓存可变的导入词或释义。
+    @Volatile private var catalogVocabulary: Set<String>? = null
+
+    private suspend fun resolveExistingLowers(wordLowers: Collection<String>): Set<String> {
         if (wordLowers.isEmpty()) return emptySet()
-        val existing = HashSet<String>(wordLowers.size)
-        for (chunk in wordLowers.distinct().chunked(500)) {
-            existing.addAll(catalogDao.existingWordLowers(chunk))
-            val remaining = chunk.filter { it !in existing }
-            if (remaining.isNotEmpty()) {
-                existing.addAll(userDao.existingCustomWordLowers(remaining))
-            }
+        val words = wordLowers.toHashSet()
+        val catalog = catalogVocabulary ?: if (words.size < CATALOG_CACHE_THRESHOLD) {
+            words.chunked(QUERY_BATCH).flatMapTo(HashSet()) { catalogDao.existingWordLowers(it) }
+        } else {
+            catalogDao.allWordLowers().toHashSet().also { catalogVocabulary = it }
         }
-        return existing
+        val remaining = words.filterNot { it in catalog }
+        if (remaining.isEmpty()) return words
+        words.retainAll(catalog)
+        for (chunk in remaining.chunked(QUERY_BATCH)) words.addAll(userDao.existingCustomWordLowers(chunk))
+        return words
     }
 
     private suspend fun resolveWordEntriesByLowers(wordLowers: List<String>): Map<String, WordEntry> {
         if (wordLowers.isEmpty()) return emptyMap()
         val map = HashMap<String, WordEntry>(wordLowers.size)
-        for (chunk in wordLowers.distinct().chunked(500)) {
+        // 学习记录、单本词本和搜索历史都以拼写为唯一键。
+        for (chunk in wordLowers.chunked(QUERY_BATCH)) {
             for (c in catalogDao.getFirstWordsByLowers(chunk)) {
                 map.putIfAbsent(c.wordLower, c.toModel(json))
             }
@@ -1122,12 +1197,14 @@ class RoomWordRepository(
     }
 
     private suspend fun resolveOrderedWordEntries(orderedLowers: List<String>): List<WordEntry> {
-        if (orderedLowers.isEmpty()) return emptyList()
         val resolved = resolveWordEntriesByLowers(orderedLowers)
-        return orderedLowers.distinct().mapNotNull { resolved[it] }
+        return orderedLowers.mapNotNull { resolved[it] }
     }
 
     private companion object {
+        const val QUERY_BATCH = 500
+        // 约 4 批后，读取全部去重拼写的开销才与分批查询相当。
+        const val CATALOG_CACHE_THRESHOLD = 2_000
         const val SEARCH_HISTORY_LIMIT = 50
     }
 }

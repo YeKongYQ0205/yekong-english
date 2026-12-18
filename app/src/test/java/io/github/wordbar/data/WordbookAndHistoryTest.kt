@@ -7,6 +7,7 @@ import io.github.wordbar.model.StatsSummary
 import io.github.wordbar.model.TransItem
 import io.github.wordbar.model.WordEntry
 import io.github.wordbar.model.WordProgress
+import io.github.wordbar.model.WordbookHeader
 import io.github.wordbar.model.WordbookIds
 import io.github.wordbar.model.WordbookMeta
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -23,6 +24,123 @@ import org.junit.Test
 
 // 收藏关系与是否已学独立，清空进度不能删除用户建的词本。
 class WordbookAndHistoryTest {
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun wordbookTitleTracksRenamesWithoutCountingAnyEntries() = runTest {
+        val catalog = InMemoryCatalogDao()
+        val repo = RoomWordRepository(catalog, InMemoryUserDao())
+        repo.toggleDefaultFavorite("inspect")
+        val book = repo.createWordbook("Practice")
+        var header: WordbookHeader? = null
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+            repo.observeWordbookHeader(book.id).collect { header = it }
+        }
+        assertEquals(WordbookHeader("Practice", false), header)
+        repo.renameWordbook(book.id, "Review")
+        assertEquals(WordbookHeader("Review", false), header)
+        repo.deleteWordbook(book.id)
+        assertNull(header)
+        assertEquals(0, catalog.membershipQueries)
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun countingWordbooksDoesNotLoadTheirContents() = runTest {
+        val catalog = InMemoryCatalogDao()
+        val repo = RoomWordRepository(catalog, InMemoryUserDao())
+        var count = 0
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+            repo.observeWordbookCount().collect { count = it }
+        }
+        assertEquals(1, count)
+        repo.toggleDefaultFavorite("inspect")
+        val book = repo.createWordbook("Practice")
+        repo.addWordToWordbook(book.id, "vivid")
+        assertEquals(2, count)
+        repo.deleteWordbook(book.id)
+        assertEquals(1, count)
+        assertEquals(0, catalog.membershipQueries)
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun addingToAnotherWordbookDoesNotReloadTheOpenBooksDefinitions() = runTest {
+        val catalog = InMemoryCatalogDao()
+        val repo = RoomWordRepository(catalog, InMemoryUserDao())
+        val other = repo.createWordbook("Other")
+        repo.toggleDefaultFavorite("inspect")
+        var words = emptyList<WordEntry>()
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+            repo.observeWordsInWordbook(WordbookIds.DEFAULT_VOCAB).collect { words = it }
+        }
+        assertEquals("inspect", words.single().wordLower)
+        val reads = catalog.batchWordReads
+        repo.addWordToWordbook(other.id, "vivid")
+        assertEquals(reads, catalog.batchWordReads)
+        repo.toggleDefaultFavorite("vivid")
+        assertEquals(setOf("inspect", "vivid"), words.map { it.wordLower }.toSet())
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun activeListFilterTracksSpellingsEvenWhenTheCountStaysTheSame() = runTest {
+        val repo = RoomWordRepository(InMemoryCatalogDao(), InMemoryUserDao())
+        val date = "2026-12-11"
+        var learned = emptySet<String>()
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+            repo.observeBookLearnedLowers("CET4").collect { learned = it }
+        }
+        repo.markWordLearned("inspect", date, 1, "CET6")
+        repo.recordWordReviewed("vivid", date, 2, "CET4")
+        assertTrue(learned.isEmpty())
+        repo.markWordLearned("inspect", date, 3, "CET4")
+        assertEquals(setOf("inspect"), learned)
+        val replacement = listOf(WordProgress("vivid", date, 4))
+        repo.restoreLearningData(replacement, emptyList(), RestoreMode.OVERWRITE,
+            learning = BookLearning(progress = mapOf("CET4" to replacement)))
+        assertEquals(setOf("vivid"), learned)
+        repo.resetAllLearningData()
+        assertTrue(learned.isEmpty())
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun reviewsDoNotRepeatDictionaryLookupsForUnchangedLearnedLists() = runTest {
+        val catalog = InMemoryCatalogDao()
+        val repo = RoomWordRepository(catalog, InMemoryUserDao())
+        val date = "2026-12-11"
+        repo.markWordLearned("inspect", date)
+        var all = 0
+        var recent = 0
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+            repo.observeLearnedWordCount().collect { all = it }
+        }
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+            repo.observeRecentLearnedCount(setOf(date)).collect { recent = it }
+        }
+        assertEquals(1 to 1, all to recent)
+        val initialQueries = catalog.membershipQueries
+        repo.recordLearnedWordReviewed("inspect", date)
+        repo.recordWordReviewed("vivid", date)
+        assertEquals(initialQueries, catalog.membershipQueries)
+        repo.markWordLearned("vivid", "2026-12-10")
+        assertEquals(2 to 1, all to recent)
+        assertEquals(initialQueries + 1, catalog.membershipQueries)
+    }
+
+    @Test
+    fun largeDateSelectionsKeepTheGlobalOrderAndExcludeMissingSpellings() = runTest {
+        val repo = RoomWordRepository(InMemoryCatalogDao(), InMemoryUserDao())
+        val dates = (0L..1000L).map { java.time.LocalDate.of(2023, 1, 1).plusDays(it).toString() }.toSet()
+        repo.markWordLearned("inspect", dates.first(), 500)
+        repo.markWordLearned("vivid", dates.last(), 100)
+        repo.markWordLearned("missing", "2023-01-02", 500)
+
+        assertEquals(0, repo.observeRecentLearnedCount(emptySet()).first())
+        assertEquals(2, repo.observeRecentLearnedCount(dates).first())
+        assertEquals(listOf("vivid", "inspect"), repo.getLearnedWordsByDates(dates).map { it.second.wordLower })
+    }
 
     @OptIn(ExperimentalCoroutinesApi::class)
     @Test

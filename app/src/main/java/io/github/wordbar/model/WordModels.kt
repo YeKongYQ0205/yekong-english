@@ -7,6 +7,8 @@ object WordbookIds {
     const val DEFAULT_VOCAB_NAME = "生词本"
 }
 
+data class WordbookHeader(val name: String, val isDefault: Boolean)
+
 data class WordbookMeta(
     val id: String,
     val name: String,

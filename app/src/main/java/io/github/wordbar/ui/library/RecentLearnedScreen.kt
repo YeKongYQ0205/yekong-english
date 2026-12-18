@@ -77,7 +77,7 @@ fun RecentLearnedScreen(
     // 观察已学数量，浏览期间有新增记录时重新加载。
     val recentCountSignal by remember(container, dateKeySet) {
         container.wordRepository.observeRecentLearnedCount(dateKeySet)
-    }.collectAsState(initial = null)
+    }.collectAsState(initial = null, context = Dispatchers.Default)
 
     var selectedOffset by rememberSaveable { mutableIntStateOf(0) }
     var dropdownExpanded by remember { mutableStateOf(false) }
@@ -87,10 +87,9 @@ fun RecentLearnedScreen(
     LaunchedEffect(container, dateKeySet, recentCountSignal) {
         if (recentCountSignal == null) return@LaunchedEffect
         isLoading = true
-        val pairs = withContext(Dispatchers.IO) {
-            container.wordRepository.getLearnedWordsByDates(dateKeySet)
+        wordsByDate = withContext(Dispatchers.IO) {
+            container.wordRepository.getLearnedWordsByDates(dateKeySet).groupBy({ it.first }, { it.second })
         }
-        wordsByDate = pairs.groupBy({ it.first }, { it.second })
         isLoading = false
     }
 

@@ -1,8 +1,10 @@
 package io.github.wordbar.data
 
+import io.github.wordbar.data.user.WordProgressEntity
 import io.github.wordbar.model.DailyStat
 import io.github.wordbar.model.WordProgress
 import io.github.wordbar.model.WordbookIds
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -13,6 +15,130 @@ import org.junit.Test
 
 // 同时检查返回值和词库访问次数，避免轻量统计意外加载整本书的释义。
 class RoomWordRepositoryTest {
+
+    @Test
+    fun startingAnotherSessionReusesOnlyTheReadOnlyBookOrder() = runTest {
+        val catalog = InMemoryCatalogDao()
+        val repo = RoomWordRepository(catalog, InMemoryUserDao())
+        val pool = repo.loadDictPool("CET4")
+        pool.orderedIds.reverse()
+        repo.markWordLearned("inspect", dictKey = "CET4")
+        val next = repo.loadDictPool("CET4")
+        assertEquals(listOf(1L, 2L), next.orderedIds.toList())
+        assertTrue(next.progressById[1L]?.isLearned == true)
+        assertEquals(1, catalog.orderReads)
+
+        val custom = "custom_swap"
+        val words = repo.getWordsForDict("CET4")
+        repo.saveCustomBook(custom, "One", words)
+        assertEquals(2, repo.loadDictPool(custom).orderedIds.size)
+        repo.saveCustomBook(custom, "Two", words.takeLast(1))
+        val only = repo.loadDictPool(custom).orderedIds.single()
+        assertEquals("vivid", repo.getWordById(only)?.wordLower)
+    }
+
+    @Test
+    fun commonPrefixSkipsFullSearchAndStillPutsImportedExactMatchFirst() = runTest {
+        val template = InMemoryCatalogDao.defaultWords().first()
+        val words = listOf("prevent", "prefix", "prevent", "prepare", "present").mapIndexed { i, text ->
+            template.copy(id = i + 1L, word = text, wordLower = text, seqIndex = i)
+        }
+        val catalog = InMemoryCatalogDao(words = words)
+        val repo = RoomWordRepository(catalog, InMemoryUserDao())
+        val exact = repo.getWordById(1)!!.copy(word = "Pre", wordLower = "pre")
+        repo.saveCustomBook("custom_pre", "Pre", listOf(exact))
+
+        assertEquals(listOf("Pre", "prevent", "prefix"), repo.searchWords(" PRE ", limit = 3).map { it.word })
+        assertEquals(0, catalog.fullSearches)
+        assertEquals(listOf("prevent", "prefix", "prepare"), repo.searchWords("pre", "CET4", 3).map { it.word })
+        assertEquals(listOf("Pre"), repo.searchWords("pre", "custom_pre", 3).map { it.word })
+    }
+
+    @Test
+    fun enoughSpellingMatchesDoNotScanDefinitionsForLongerQueries() = runTest {
+        val template = InMemoryCatalogDao.defaultWords().first()
+        val words = listOf("network", "housework", "worker", "work").mapIndexed { index, key ->
+            template.copy(id = index + 1L, seqIndex = index, word = key, wordLower = key)
+        }
+        val catalog = InMemoryCatalogDao(words = words)
+        val repo = RoomWordRepository(catalog, InMemoryUserDao())
+        assertEquals(listOf("work", "worker", "network"), repo.searchWords("WORK", "CET4", 3).map { it.word })
+        assertEquals(0, catalog.fullSearches)
+    }
+
+    @Test
+    fun sparsePrefixesFallBackToSubstringsAndRealMeanings() = runTest {
+        val base = InMemoryCatalogDao.defaultWords().first()
+        val words = listOf("other", "inspect", "special", "special", "spectacular").mapIndexed { index, key ->
+            base.copy(id = index + 1L, seqIndex = index, word = key, wordLower = key,
+                transJson = if (index == 0) """[{"tran":"SPEC"}]""" else "[]")
+        }
+        val catalog = InMemoryCatalogDao(words = words)
+        val repo = RoomWordRepository(catalog, InMemoryUserDao())
+        assertEquals(emptyList<String>(), repo.searchWords("spec", limit = 0).map { it.word })
+        assertEquals(0, catalog.fullSearches)
+        val result = repo.searchWords("Spec", limit = 4)
+        assertEquals(listOf("special", "spectacular", "inspect", "other"), result.map { it.word })
+        assertEquals(3L, result.first().id)
+    }
+
+    @Test
+    fun aFewBatchesOfLearnedWordsDoNotLoadTheWholeDictionary() = runTest {
+        val catalog = InMemoryCatalogDao()
+        val user = InMemoryUserDao()
+        val repo = RoomWordRepository(catalog, user)
+        val words = (1..1000).map { "missing$it" } + "inspect"
+        user.upsertProgressBatch(words.map { WordProgressEntity(it, "2026-12-10") })
+        assertEquals(1, repo.observeLearnedWordCount().first())
+        assertEquals(0, catalog.fullVocabularyReads)
+    }
+
+    @Test
+    fun largeLearnedListsReuseCatalogMembershipButRefreshImportedWords() = runTest {
+        val template = InMemoryCatalogDao.defaultWords().first()
+        val catalog = InMemoryCatalogDao(words = (1..2500).map { template.copy(id = it.toLong(), wordLower = "word$it") })
+        val user = InMemoryUserDao()
+        val repo = RoomWordRepository(catalog, user)
+        val custom = repo.getWordById(1)!!.copy(word = "extra", wordLower = "extra")
+        repo.saveCustomBook("custom_extra", "Extra", listOf(custom))
+        val date = "2026-12-10"
+        user.upsertProgressBatch((1..2500).map { WordProgressEntity("word$it", date) } +
+            listOf(WordProgressEntity("extra", date), WordProgressEntity("missing", date)))
+        assertEquals(2501, repo.observeLearnedWordCount().first())
+        val firstReads = catalog.membershipQueries
+        repo.deleteCustomBook("custom_extra")
+        assertEquals(2500, repo.getLearnedDateCounts().single().count)
+        assertEquals(firstReads, catalog.membershipQueries)
+        assertEquals(1, catalog.fullVocabularyReads)
+    }
+
+    @Test
+    fun pickerOnlyReadsSpellingsForBooksWithLearnedWords() = runTest {
+        val catalog = InMemoryCatalogDao()
+        val user = InMemoryUserDao()
+        val repo = RoomWordRepository(catalog, user)
+        val word = repo.getWordById(1)!!
+        repo.saveCustomBook("custom_double", "Double", listOf(word, word))
+        repo.recordWordReviewed("inspect", dictKey = "CET4")
+        assertEquals(listOf(0, 0), repo.getAllDicts().map { it.learnedCount })
+        assertEquals(0, catalog.wordLowersQueries + user.customLowersQueries)
+
+        repo.markWordLearned("inspect", dictKey = "custom_double")
+        assertEquals(listOf(0, 2), repo.getAllDicts().map { it.learnedCount })
+        assertEquals(0, catalog.wordLowersQueries)
+    }
+
+    @Test
+    fun exportUsesOneSnapshotOfWordbookEntriesIncludingMissingWords() = runTest {
+        val user = InMemoryUserDao()
+        val repo = RoomWordRepository(InMemoryCatalogDao(), user)
+        repo.toggleDefaultFavorite("inspect", 1)
+        repo.toggleDefaultFavorite("orphan", 2)
+        val (books, entries) = repo.getAllWordbookExportData()
+        assertEquals(1, books.single().wordCount)
+        assertEquals(listOf("orphan" to 2L, "inspect" to 1L), entries[WordbookIds.DEFAULT_VOCAB])
+        assertEquals(1, user.wordbookEntryReads)
+    }
 
     @Test fun reviewingAndListeningAfterRestoringLargeCountsNeverWrapsToNegative() = runTest {
         val repo = RoomWordRepository(InMemoryCatalogDao(), InMemoryUserDao())
@@ -42,6 +168,7 @@ class RoomWordRepositoryTest {
         assertEquals(2, repo.getStatsSummary().totalLearnedWords)
         assertEquals(2, repo.getLearnedDateCounts().sumOf { it.count })
         assertEquals(0, catalog.batchWordReads + user.batchWordReads)
+        assertEquals(0, user.progressScans)
     }
 
     @Test

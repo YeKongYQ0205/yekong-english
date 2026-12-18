@@ -48,6 +48,7 @@ import io.github.wordbar.di.AppContainer
 import io.github.wordbar.ui.components.BounceSurface
 import io.github.wordbar.ui.components.bounceClickable
 import io.github.wordbar.ui.stats.DictPickerSheet
+import kotlinx.coroutines.Dispatchers
 
 private val TealIconTint = Color(0xFF14B8A6)
 private val AmberIconTint = Color(0xFFD4921D)
@@ -69,7 +70,7 @@ fun LibraryTabScreen(
 
     val activeBookProgress by remember(container, settings.dictKey) {
         container.wordRepository.observeActiveBookProgress(settings.dictKey)
-    }.collectAsState(initial = null)
+    }.collectAsState(initial = null, context = Dispatchers.Default)
     var showDictPicker by rememberSaveable { mutableStateOf(false) }
     val activeBookTotal = activeBookProgress?.totalCount ?: snapshot.activeBookTotalCount
 
@@ -78,16 +79,15 @@ fun LibraryTabScreen(
     val recentDateKeys = remember(today) { recentThreeDateKeys(today).toSet() }
     val recent3DayCount by remember(container, recentDateKeys) {
         container.wordRepository.observeRecentLearnedCount(recentDateKeys)
-    }.collectAsState(initial = 0)
+    }.collectAsState(initial = 0, context = Dispatchers.Default)
 
     val totalLearnedCount by remember(container) {
         container.wordRepository.observeLearnedWordCount()
-    }.collectAsState(initial = 0)
+    }.collectAsState(initial = 0, context = Dispatchers.Default)
 
-    val wordbooks by remember(container) {
-        container.wordRepository.observeWordbooks()
-    }.collectAsState(initial = null)
-    val wordbookCount = wordbooks?.size ?: 1
+    val wordbookCount by remember(container) {
+        container.wordRepository.observeWordbookCount()
+    }.collectAsState(initial = 1)
 
     val cardShape = RoundedCornerShape(18.dp)
     val cardBorder = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)

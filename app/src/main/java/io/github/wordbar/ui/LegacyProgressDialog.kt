@@ -18,10 +18,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 @Composable
-internal fun LegacyProgressDialog(container: AppContainer) {
+internal fun LegacyProgressDialog(container: AppContainer, pending: Int) {
     val repo = container.wordRepository
-    val pending by remember(repo) { repo.pendingAssignment() }.collectAsState(initial = 0)
-    if (pending == 0) return
     var books by remember { mutableStateOf<List<DictMeta>?>(null) }
     var selected by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }

@@ -36,7 +36,6 @@ import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.runtime.saveable.rememberSaveable
 import io.github.wordbar.ui.profile.ProfileEditor
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -63,7 +62,6 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -71,8 +69,6 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
-import io.github.wordbar.BuildConfig
-import io.github.wordbar.R
 import io.github.wordbar.di.AppContainer
 import io.github.wordbar.engine.TtsAvailability
 import io.github.wordbar.model.Accent
@@ -85,6 +81,7 @@ import io.github.wordbar.overlay.reveal
 import io.github.wordbar.model.ThemePreset
 import io.github.wordbar.overlay.ui.FloatingBarContent
 import io.github.wordbar.system.PermissionHelper
+import io.github.wordbar.update.AboutAppDialog
 import io.github.wordbar.ui.components.SegmentedRow
 import io.github.wordbar.ui.components.bounceClickable
 import io.github.wordbar.ui.theme.ThemePalette
@@ -531,12 +528,7 @@ fun SettingsScreen(
     }
 
     if (showAbout) {
-        AlertDialog(
-            onDismissRequest = { showAbout = false },
-            title = { Text(stringResource(R.string.app_name)) },
-            text = { Text("版本 ${BuildConfig.VERSION_NAME}\n\n词书进度各自独立。学习记录保存在本机，换机前请在「备份与恢复」中导出备份。") },
-            confirmButton = { TextButton({ showAbout = false }) { Text("知道了") } },
-        )
+        AboutAppDialog(container.updates) { showAbout = false }
     }
     if (showProfile) {
         ProfileEditor(container, settings.userNickname) { showProfile = false }

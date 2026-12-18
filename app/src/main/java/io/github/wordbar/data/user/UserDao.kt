@@ -2,10 +2,13 @@ package io.github.wordbar.data.user
 
 import androidx.room.Dao
 import androidx.room.Insert
+import androidx.room.MapColumn
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Transaction
+import io.github.wordbar.data.SearchQueryHelper
 import io.github.wordbar.data.catalog.WordIdKey
+import io.github.wordbar.model.WordbookHeader
 import kotlinx.coroutines.flow.Flow
 
 // 全局学习记录按拼写合并，分书查询还需限定词书，避免同名词跨书串进度。
@@ -22,6 +25,21 @@ interface UserDao {
 
     @Query("SELECT * FROM book_progress")
     suspend fun allBookProgress(): List<BookProgressRow>
+
+    @Query("SELECT dict_key, word_lower FROM book_progress WHERE dict_key != '' AND TRIM(learned_date) != ''")
+    suspend fun learnedWordsByBook(): Map<
+        @MapColumn(columnName = "dict_key") String,
+        Set<@MapColumn(columnName = "word_lower") String>,
+    >
+
+    @Query("SELECT word_lower FROM book_progress WHERE dict_key = :key AND TRIM(learned_date) != '' ORDER BY word_lower")
+    fun observeBookLearnedLowers(key: String): Flow<List<String>>
+
+    @Query("SELECT word_lower, learned_millis FROM book_progress WHERE dict_key = :key AND learned_date = :date")
+    suspend fun learnedTimesOn(key: String, date: String): Map<
+        @MapColumn(columnName = "word_lower") String,
+        @MapColumn(columnName = "learned_millis") Long,
+    >
 
     @Query("SELECT * FROM book_progress WHERE dict_key = :key")
     suspend fun bookProgress(key: String): List<BookProgressRow>
@@ -63,8 +81,17 @@ interface UserDao {
     @Query("SELECT COUNT(*) FROM word_progress WHERE learned_date IS NOT NULL AND learned_date != ''")
     fun observeLifetimeCount(): Flow<Int>
 
-    @Query("SELECT * FROM word_progress")
-    fun observeAllProgress(): Flow<List<WordProgressEntity>>
+    @Query("SELECT word_lower FROM word_progress WHERE TRIM(learned_date) != '' ORDER BY word_lower")
+    fun observeLearnedLowers(): Flow<List<String>>
+
+    @Query("SELECT word_lower FROM word_progress WHERE learned_date IN (:dateKeys) ORDER BY word_lower")
+    fun observeLearnedLowersByDates(dateKeys: List<String>): Flow<List<String>>
+
+    @Query("SELECT word_lower, learned_date FROM word_progress WHERE TRIM(learned_date) != ''")
+    suspend fun learnedDatesByWord(): Map<
+        @MapColumn(columnName = "word_lower") String,
+        @MapColumn(columnName = "learned_date") String,
+    >
 
     @Query("SELECT * FROM word_progress WHERE word_lower = :wordLower LIMIT 1")
     suspend fun getProgress(wordLower: String): WordProgressEntity?
@@ -143,6 +170,9 @@ interface UserDao {
     @Query("SELECT * FROM custom_words WHERE dict_key = :dictKey ORDER BY seq_index ASC LIMIT :limit OFFSET :offset")
     suspend fun getCustomWordsPaged(dictKey: String, limit: Int, offset: Int): List<CustomWordEntity>
 
+    @Query("SELECT * FROM custom_words WHERE dict_key = :dictKey AND word_lower IN (:lowers)")
+    suspend fun getCustomWordsByLowers(dictKey: String, lowers: List<String>): List<CustomWordEntity>
+
     @Query("SELECT * FROM custom_words WHERE dict_key = :dictKey ORDER BY seq_index ASC")
     suspend fun getAllCustomWordsForBook(dictKey: String): List<CustomWordEntity>
 
@@ -168,29 +198,16 @@ interface UserDao {
     suspend fun getFirstCustomWordsByLowers(wordLowers: List<String>): List<CustomWordEntity>
 
     @Query(
-        """
-        SELECT * FROM custom_words
-        WHERE (:dictKey IS NULL OR dict_key = :dictKey)
-          AND (
-            word_lower LIKE '%' || :escapedLower || '%' ESCAPE '\'
-            OR trans_json LIKE '%' || :escapedRaw || '%' ESCAPE '\'
-          )
-        ORDER BY
-          CASE
-            WHEN word_lower = :rawLower THEN 0
-            WHEN word_lower LIKE :escapedLower || '%' ESCAPE '\' THEN 1
-            WHEN word_lower LIKE '%' || :escapedLower || '%' ESCAPE '\' THEN 2
-            ELSE 3
-          END,
-          seq_index ASC
-        LIMIT :limit
-        """,
+        "SELECT * FROM custom_words WHERE id IN (SELECT id FROM custom_words WHERE word_lower GLOB :pattern)" +
+            SearchQueryHelper.SPELLINGS,
     )
+    suspend fun searchCustomSpellings(dictKey: String?, rawLower: String, pattern: String, limit: Int): List<CustomWordEntity>
+
+    @Query("SELECT * FROM custom_words " + SearchQueryHelper.FULL)
     suspend fun searchCustomWords(
         dictKey: String?,
         rawLower: String,
-        escapedLower: String,
-        escapedRaw: String,
+        escapedRaw: String?,
         limit: Int = 100,
     ): List<CustomWordEntity>
 
@@ -212,6 +229,12 @@ interface UserDao {
 
     @Query("SELECT * FROM wordbooks ORDER BY is_default DESC, sort_order ASC, created_millis ASC, id ASC")
     fun observeWordbooks(): Flow<List<WordbookEntity>>
+
+    @Query("SELECT COUNT(*) FROM wordbooks")
+    fun observeWordbookCount(): Flow<Int>
+
+    @Query("SELECT name, is_default AS isDefault FROM wordbooks WHERE id = :bookId")
+    fun observeWordbookHeader(bookId: String): Flow<WordbookHeader?>
 
     @Query("SELECT * FROM wordbooks WHERE id = :bookId LIMIT 1")
     suspend fun getWordbook(bookId: String): WordbookEntity?

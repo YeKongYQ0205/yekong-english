@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<paths>
+    <!-- 只向系统安装器临时共享已校验的 APK，不暴露备份、数据库或下载中的文件。 -->
+    <cache-path name="updates" path="updates/" />
+</paths>

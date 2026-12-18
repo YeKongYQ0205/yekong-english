@@ -1,20 +1,22 @@
-# 夜空英语 v1.3 构建与发布指南
+# 夜空英语 v1.4 构建与发布指南
 
 安装、使用和换机步骤见[用户指南](README.md)。本页供维护者复现构建、验证词库和核对发布文件。
 
 ## 发布标识
 
-| 项目 | v1.3 的取值 |
+| 项目 | v1.4 的取值 |
 | --- | --- |
 | 应用名称与应用 ID | 夜空英语 · `io.github.wordbar` |
-| 版本名与 Git 标签 | `v1.3` |
-| Android 版本码 | `10` |
+| 版本名与发布时的 Git 标签 | `v1.4` |
+| Android 版本码 | `11` |
 | 最低系统 / 目标 API / 编译 API | Android 8.0（API 26） / 35 / 36 |
-| 安装包和校验文件 | `yekong-english-v1.3.apk`、`yekong-english-v1.3.apk.sha256` |
+| 安装包和校验文件 | `yekong-english-v1.4.apk`、`yekong-english-v1.4.apk.sha256` |
 
 [应用构建配置](app/build.gradle.kts)中的 `versionName` 已含前缀 `v`。设置页和「关于应用」都读取 `BuildConfig.VERSION_NAME`。创建标签或命名文件时，直接使用完整版本名。后续发布需递增 `versionCode`，同时更新版本名、标签和文档。
 
 调试构建沿用同一版本名，显示为「夜空英语·测试」，应用 ID 为 `io.github.wordbar.debug`。两个应用的数据相互独立。正式版使用专用签名，升级时须保持应用 ID 和签名一致。
+
+v1.4 开始支持应用内更新，v1.3 及更早版本需手动覆盖升级一次。发布前请查看[更新检查、极光推送配置和验证步骤](docs/app-updates.md)。极光可选，未配置时仅从 GitHub 检查和下载更新。
 
 ## 本地构建
 
@@ -68,9 +70,9 @@ Get-FileHash -Algorithm SHA256 -LiteralPath $apk
 
 | 文件 | 用途 |
 | --- | --- |
-| `release/yekong-english-v1.3.apk` | 将验签通过的 `app-release.apk` 复制到此处，供用户安装。 |
-| `release/yekong-english-v1.3.apk.sha256` | 记录最终文件的 SHA-256 和文件名，随 APK 提供。 |
-| `release/internal/yekong-english-v1.3-mapping.zip` | 单独压缩保存 `app/build/outputs/mapping/release/mapping.txt`，仅供维护者还原崩溃堆栈。 |
+| `release/yekong-english-v1.4.apk` | 将验签通过的 `app-release.apk` 复制到此处，供用户安装。 |
+| `release/yekong-english-v1.4.apk.sha256` | 记录最终文件的 SHA-256 和文件名，随 APK 提供。 |
+| `release/internal/yekong-english-v1.4-mapping.zip` | 单独压缩保存 `app/build/outputs/mapping/release/mapping.txt`，仅供维护者还原崩溃堆栈。 |
 
 发布前应逐项确认以下行为。
 
@@ -88,16 +90,16 @@ Get-FileHash -Algorithm SHA256 -LiteralPath $apk
 
 ### 本机签名发布
 
-1. 按上文构建并验收正式包，将相同源码提交到 `main`，确认 Android CI 通过。
+1. 按上文构建并验收正式包，将相同源码提交到 `main`，确认 Android CI 通过。用 `python -B tools/notify_release.py v1.4 --check-build app/build/outputs/apk/release/output-metadata.json` 对照上一正式版核对版本名和版本码，命令中的 v1.4 替换为待发布标签。
 2. 在 GitHub Releases 创建草稿，为已验证的提交创建与 `versionName` 相同的新标签。填写更新说明，上传正式 APK 和对应的 `.sha256` 文件。
 3. 核对提交、文件名和校验值后发布。此路径无需配置 Actions Secrets，密钥库和混淆映射留在本机。
 
 ### 在 GitHub Actions 中签名发布
 
 1. 在仓库的 Actions Secrets 配置密钥库的 Base64 内容 `WORDBAR_KEYSTORE_BASE64`、`WORDBAR_STORE_PASSWORD`、`WORDBAR_KEY_ALIAS` 和 `WORDBAR_KEY_PASSWORD`。
-2. 确认新版本的代码和文档已合入 `main` 且 Android CI 通过。打开 [Release APK](.github/workflows/release.yml)，在 Actions 中选择 **Run workflow**，选中 `main`，填写与 `versionName` 一致的新版本名（如 `v1.3`）。由工作流创建标签，请勿提前打标签。
+2. 确认新版本的代码和文档已合入 `main` 且 Android CI 通过。打开 [Release APK](.github/workflows/release.yml)，在 Actions 中选择 **Run workflow**，选中 `main`，填写与 `versionName` 一致的新版本名。建议同时填写本次更新内容，应用内会显示这份说明。由工作流创建标签，请勿提前打标签。
 3. 确认后执行。工作流先检查版本格式、标签是否已存在以及签名配置是否齐全，随后运行测试、Lint 和词库检查。密钥库只在签名步骤临时还原，步骤结束后删除。
-4. 安装包版本、首发证书和内置词库全部通过核验后，工作流会在本次构建的提交上创建标签并公开发布 APK 和校验文件。发布后请核对下载文件并补充本次更新说明。
+4. 工作流核对构建产物的应用 ID、版本名和版本码，确认版本名和版本码均高于上一正式版。首发证书和内置词库也通过核验后，才会为本次提交创建标签并发布 APK 和校验文件。[新版提醒工作流](.github/workflows/notify-release.yml)会读取公开的校验文件并核对 APK 摘要，配置了极光时才会发送提醒。
 
 ## 维护词库与数据兼容性
 

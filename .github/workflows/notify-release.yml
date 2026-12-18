@@ -1,0 +1,51 @@
+name: Notify Android release
+
+on:
+  release:
+    types: [published]
+  workflow_call:
+    inputs:
+      version:
+        required: true
+        type: string
+    secrets:
+      JPUSH_APP_KEY:
+        required: false
+      JPUSH_MASTER_SECRET:
+        required: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: notify-${{ inputs.version || github.event.release.tag_name }}
+  cancel-in-progress: false
+
+jobs:
+  notify:
+    if: >-
+      github.repository == 'YeKongYQ0205/yekong-english' &&
+      (github.event_name != 'release' ||
+       (!github.event.release.draft && !github.event.release.prerelease))
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - name: Read the notification script from the default branch
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false
+          sparse-checkout: tools
+      - name: Check public release and send the version hint
+        env:
+          VERSION: ${{ inputs.version || github.event.release.tag_name }}
+          JPUSH_APP_KEY: ${{ secrets.JPUSH_APP_KEY }}
+          JPUSH_MASTER_SECRET: ${{ secrets.JPUSH_MASTER_SECRET }}
+        run: |
+          set -euo pipefail
+          if [[ -z "$JPUSH_APP_KEY" && -z "$JPUSH_MASTER_SECRET" ]]; then
+            echo "::warning::未配置极光服务，本次仅由应用从 GitHub 检查更新"
+            python3 -I tools/notify_release.py "$VERSION" --wait
+          else
+            python3 -I tools/notify_release.py "$VERSION" --wait --send
+          fi

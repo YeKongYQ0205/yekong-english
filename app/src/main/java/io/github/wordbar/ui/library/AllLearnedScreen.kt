@@ -49,7 +49,7 @@ fun AllLearnedScreen(
     // 学习总数变化时重新读取日期分组，使当前筛选也能反映新增记录。
     val totalLearnedSignal by remember(container) {
         container.wordRepository.observeLearnedWordCount()
-    }.collectAsState(initial = null)
+    }.collectAsState(initial = null, context = Dispatchers.Default)
 
     val today = rememberCurrentLocalDate()
     var learnedPairs by remember(selectedDates) { mutableStateOf<List<Pair<String, WordEntry>>>(emptyList()) }

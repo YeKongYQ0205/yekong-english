@@ -6,6 +6,7 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.os.Bundle
 import io.github.wordbar.di.AppContainer
+import io.github.wordbar.update.restoreReleasePush
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
@@ -41,6 +42,7 @@ class WordBarApplication : Application() {
             override fun onActivityDestroyed(activity: Activity) = Unit
         })
         createNotificationChannels()
+        restoreReleasePush(this)
     }
 
     private fun createNotificationChannels() {
@@ -65,10 +67,18 @@ class WordBarApplication : Application() {
         }
         manager.createNotificationChannel(overlayChannel)
         manager.createNotificationChannel(reminderChannel)
+        manager.createNotificationChannel(
+            NotificationChannel(
+                CHANNEL_UPDATES,
+                getString(R.string.channel_updates_name),
+                NotificationManager.IMPORTANCE_DEFAULT,
+            ).apply { description = getString(R.string.channel_updates_desc) },
+        )
     }
 
     companion object {
         const val CHANNEL_OVERLAY = "wordbar_overlay_service"
         const val CHANNEL_REMINDER = "wordbar_boot_reminder"
+        const val CHANNEL_UPDATES = "wordbar_updates"
     }
 }

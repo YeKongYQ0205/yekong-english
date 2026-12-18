@@ -37,6 +37,7 @@ import io.github.wordbar.ui.navigation.MainTab
 import io.github.wordbar.ui.navigation.PendingNavTarget
 import io.github.wordbar.ui.theme.WordBarTheme
 import io.github.wordbar.ui.theme.resolveDarkTheme
+import io.github.wordbar.update.UpdateDialogs
 import io.github.wordbar.widget.WordBarCardWidgetReceiver
 import io.github.wordbar.widget.WordBarCompactWidgetReceiver
 
@@ -80,7 +81,10 @@ class MainActivity : ComponentActivity() {
             }
 
             WordBarTheme(themeMode = settings.themeMode) {
-                LegacyProgressDialog(container)
+                val pendingLegacy by remember(container) {
+                    container.wordRepository.pendingAssignment()
+                }.collectAsState(initial = -1)
+                if (pendingLegacy > 0) LegacyProgressDialog(container, pendingLegacy)
                 MainNavHost(
                     container = container,
                     initialTab = initialTarget?.tab ?: MainTab.HOME,
@@ -146,9 +150,16 @@ class MainActivity : ComponentActivity() {
                             TextButton(onClick = { showPinDialog = false }) { Text("取消") }
                         },
                     )
+                } else if (pendingLegacy == 0) {
+                    UpdateDialogs(container.updates)
                 }
             }
         }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        (application as WordBarApplication).container.updates.onStart()
     }
 
     // 已有页面被系统复用时，桌面组件和通知的跳转请求从这里进入。
@@ -159,6 +170,10 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun handleLaunch(intent: Intent?): PendingNavTarget? {
+        if (intent?.component?.className == UPDATE_ENTRY) {
+            (application as WordBarApplication).container.updates.checkNow()
+            return null
+        }
         if (intent?.action == ACTION_OPEN_PLAYER &&
             !(application as WordBarApplication).container.coordinator.snapshot.value.isOverlayRunning
         ) return null
@@ -182,6 +197,7 @@ class MainActivity : ComponentActivity() {
     }
 
     companion object {
+        const val UPDATE_ENTRY = "io.github.wordbar.update.OpenRelease"
         const val ACTION_OPEN_PLAYER = "io.github.wordbar.OPEN_PLAYER"
         const val ACTION_OPEN_WORD = "io.github.wordbar.OPEN_WORD"
         const val ACTION_OPEN_SETTINGS = "io.github.wordbar.ACTION_OPEN_SETTINGS"

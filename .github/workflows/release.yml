@@ -7,9 +7,14 @@ on:
         description: "待发布的版本名，须与 versionName 完全一致（例如 v1.2）"
         required: true
         type: string
+      notes:
+        description: "本次更新内容，将显示在 GitHub 和应用内的更新提示中"
+        required: false
+        type: string
 
 concurrency:
-  group: release-${{ inputs.version }}
+  # 不同版本也须串行发布，避免并发构建分别通过同一上一版本的检查。
+  group: release-apk
   cancel-in-progress: false
 
 permissions:
@@ -29,10 +34,16 @@ jobs:
 
       - name: Check version, existing tags and signing configuration
         env:
+          PUSH_KEY_READY: ${{ secrets.JPUSH_APP_KEY != '' }}
+          PUSH_SECRET_READY: ${{ secrets.JPUSH_MASTER_SECRET != '' }}
           SIGNING_READY: ${{ secrets.WORDBAR_KEYSTORE_BASE64 != '' && secrets.WORDBAR_STORE_PASSWORD != '' && secrets.WORDBAR_KEY_ALIAS != '' && secrets.WORDBAR_KEY_PASSWORD != '' }}
         run: |
           set -euo pipefail
-          if [[ ! "$VERSION" =~ ^v[0-9]+(\.[0-9]+){1,2}$ ]]; then
+          if [[ "$PUSH_KEY_READY" != "$PUSH_SECRET_READY" ]]; then
+            echo "::error::极光推送配置不完整，请核对客户端 AppKey 和服务端 Master Secret"
+            exit 1
+          fi
+          if [[ ! "$VERSION" =~ ^v[0-9]{1,9}(\.[0-9]{1,9}){1,2}$ ]]; then
             echo "::error::请填写正式版本名，例如 v1.2 或 v1.2.1"
             exit 1
           fi
@@ -61,6 +72,8 @@ jobs:
         uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
 
       - name: Run Release unit tests and lint
+        env:
+          JPUSH_APP_KEY: ${{ secrets.JPUSH_APP_KEY }}
         run: sh ./gradlew testReleaseUnitTest lintRelease
 
       - name: Verify dictionaries and Room schemas
@@ -75,6 +88,7 @@ jobs:
 
       - name: Sign and verify the Release APK
         env:
+          JPUSH_APP_KEY: ${{ secrets.JPUSH_APP_KEY }}
           KEYSTORE_BASE64: ${{ secrets.WORDBAR_KEYSTORE_BASE64 }}
           WORDBAR_KEYSTORE: ${{ runner.temp }}/wordbar-release.p12
           WORDBAR_STORE_PASSWORD: ${{ secrets.WORDBAR_STORE_PASSWORD }}
@@ -96,32 +110,48 @@ jobs:
         run: |
           set -euo pipefail
           apk=app/build/outputs/apk/release/app-release.apk
-          version=$(python -c 'import json; print(json.load(open("app/build/outputs/apk/release/output-metadata.json"))["elements"][0]["versionName"])')
-          if [[ "$VERSION" != "$version" ]]; then
-            echo "::error::填写的版本 $VERSION 与安装包版本 $version 不一致"
-            exit 1
-          fi
+          python -I tools/notify_release.py "$VERSION" --check-build app/build/outputs/apk/release/output-metadata.json
           signer=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)
           "$signer" verify --verbose --print-certs "$apk" | tee "$RUNNER_TEMP/wordbar-cert.txt"
           grep -Fxi "Signer #1 certificate SHA-256 digest: $CERT_SHA256" "$RUNNER_TEMP/wordbar-cert.txt"
           unzip -p "$apk" assets/databases/word_catalog.db |
             cmp - app/src/main/assets/databases/word_catalog.db
           mkdir -p release
-          cp "$apk" "release/yekong-english-$version.apk"
+          cp "$apk" "release/yekong-english-$VERSION.apk"
           cd release
-          sha256sum "yekong-english-$version.apk" > "yekong-english-$version.apk.sha256"
+          sha256sum "yekong-english-$VERSION.apk" > "yekong-english-$VERSION.apk.sha256"
 
       - name: Publish GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
+          RELEASE_NOTES: ${{ inputs.notes }}
         run: |
           set -euo pipefail
+          if [[ -n "$RELEASE_NOTES" ]]; then
+            RELEASE_NOTES=$'## 更新内容\n\n'"$RELEASE_NOTES"
+          fi
           gh release create "$VERSION" --target "$GITHUB_SHA" \
             --title "夜空英语 $VERSION" \
             "release/yekong-english-$VERSION.apk" "release/yekong-english-$VERSION.apk.sha256" \
             --notes-file - <<EOF
+          $RELEASE_NOTES
+
+          ## 安装与升级
+
           适用于 Android 8.0 及以上。下载 APK 安装，另附 SHA-256 校验文件。
           升级前建议在「设置 → 系统与数据 → 备份与恢复」中导出加密备份。
 
           [安装与使用指南](https://github.com/$GITHUB_REPOSITORY/blob/$VERSION/README.md)
           EOF
+
+  # GITHUB_TOKEN 创建的 Release 不会再触发 release: published，显式调用同一个提醒流程。
+  notify:
+    needs: release
+    permissions:
+      contents: read
+    uses: ./.github/workflows/notify-release.yml
+    with:
+      version: ${{ inputs.version }}
+    secrets:
+      JPUSH_APP_KEY: ${{ secrets.JPUSH_APP_KEY }}
+      JPUSH_MASTER_SECRET: ${{ secrets.JPUSH_MASTER_SECRET }}

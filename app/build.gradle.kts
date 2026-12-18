@@ -6,6 +6,12 @@ plugins {
     alias(libs.plugins.ksp)
 }
 
+// 只给正式包注入公开的客户端 AppKey。未配置时完全不打包第三方 SDK。
+val pushKey = providers.environmentVariable("JPUSH_APP_KEY").orNull?.trim().orEmpty()
+require(pushKey.isEmpty() || pushKey.matches(Regex("[0-9a-fA-F]{24}"))) {
+    "JPUSH_APP_KEY 格式不正确，请检查极光应用配置"
+}
+
 android {
     namespace = "io.github.wordbar"
     compileSdk = 36
@@ -15,8 +21,8 @@ android {
         minSdk = 26
         targetSdk = 35
         // Android 使用递增的版本码判断升级，界面和发布标签共用版本名。
-        versionCode = 10
-        versionName = "v1.3"
+        versionCode = 11
+        versionName = "v1.4"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -34,6 +40,11 @@ android {
 
     buildTypes {
         release {
+            if (pushKey.isNotEmpty()) {
+                manifestPlaceholders["JPUSH_APPKEY"] = pushKey
+                manifestPlaceholders["JPUSH_CHANNEL"] = "github"
+                manifestPlaceholders["JPUSH_PKGNAME"] = "io.github.wordbar"
+            }
             if (!releaseStore.isNullOrBlank()) signingConfig = signingConfigs.getByName("production")
             isMinifyEnabled = true
             isShrinkResources = true
@@ -44,6 +55,18 @@ android {
         }
         debug {
             applicationIdSuffix = ".debug"
+        }
+    }
+
+    sourceSets {
+        getByName("debug").java.srcDir("src/noPush/java")
+        getByName("release") {
+            if (pushKey.isEmpty()) {
+                java.srcDir("src/noPush/java")
+            } else {
+                java.srcDir("src/jpush/java")
+                manifest.srcFile("src/jpush/AndroidManifest.xml")
+            }
         }
     }
 
@@ -82,6 +105,13 @@ kotlin {
 }
 
 dependencies {
+    if (pushKey.isNotEmpty()) {
+        // SDK 的 POM 使用动态版本范围，固定已验证的 JCore 版本。
+        releaseImplementation(libs.jiguang.push) {
+            exclude(group = "cn.jiguang.sdk", module = "jcore")
+        }
+        releaseImplementation(libs.jiguang.core)
+    }
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.exifinterface)
     implementation(libs.androidx.lifecycle.runtime.ktx)

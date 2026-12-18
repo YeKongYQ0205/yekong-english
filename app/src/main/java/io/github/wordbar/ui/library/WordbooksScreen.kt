@@ -87,7 +87,7 @@ fun WordbooksScreen(
     val scope = rememberCoroutineScope()
     val wordbooks by remember(container) {
         container.wordRepository.observeWordbooks()
-    }.collectAsState(initial = emptyList())
+    }.collectAsState(initial = emptyList(), context = Dispatchers.Default)
 
     // 将受保护的默认词本和可重命名、删除的自建词本分开显示。
     val defaultBook = remember(wordbooks) {

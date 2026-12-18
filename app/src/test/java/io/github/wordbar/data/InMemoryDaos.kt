@@ -1,23 +1,34 @@
 package io.github.wordbar.data
-import io.github.wordbar.data.user.BookDailyRow
-import io.github.wordbar.data.user.LegacyAssignment
-import io.github.wordbar.data.user.BookProgressRow
 
 import io.github.wordbar.data.catalog.CatalogDao
 import io.github.wordbar.data.catalog.CatalogWordEntity
 import io.github.wordbar.data.catalog.DictBookEntity
 import io.github.wordbar.data.catalog.WordIdKey
+import io.github.wordbar.data.user.BookDailyRow
+import io.github.wordbar.data.user.BookProgressRow
 import io.github.wordbar.data.user.CustomBookEntity
 import io.github.wordbar.data.user.CustomWordEntity
 import io.github.wordbar.data.user.DailyStatEntity
+import io.github.wordbar.data.user.LegacyAssignment
 import io.github.wordbar.data.user.SearchHistoryEntity
 import io.github.wordbar.data.user.UserDao
 import io.github.wordbar.data.user.WordProgressEntity
 import io.github.wordbar.data.user.WordbookEntity
 import io.github.wordbar.data.user.WordbookEntryEntity
+import io.github.wordbar.model.WordbookHeader
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.map
+
+private fun String.matchesSpelling(query: String, pattern: String) =
+    if (pattern.startsWith('*')) query in this else startsWith(query)
+
+private fun searchRank(word: String, query: String) = when {
+    word == query -> 0
+    word.startsWith(query) -> 1
+    query in word -> 2
+    else -> 3
+}
 
 // 保留真实查询的顺序与分页约定，使队列和索引测试可以在 JVM 上运行。
 internal class InMemoryCatalogDao(
@@ -32,12 +43,22 @@ internal class InMemoryCatalogDao(
 
     override suspend fun getBook(dictKey: String): DictBookEntity? = books.find { it.dictKey == dictKey }
 
-    override suspend fun getWordIdsForDict(dictKey: String): List<WordIdKey> =
-        words.filter { it.dictKey == dictKey }.sortedBy { it.seqIndex }.map { WordIdKey(it.id, it.wordLower) }
+    var orderReads = 0
+    override suspend fun getWordIdsForDict(dictKey: String): List<WordIdKey> {
+        orderReads++
+        return words.filter { it.dictKey == dictKey }.sortedBy { it.seqIndex }.map { WordIdKey(it.id, it.wordLower) }
+    }
 
     override suspend fun getWordById(id: Long): CatalogWordEntity? = words.find { it.id == id }
 
     var membershipQueries = 0
+    var fullVocabularyReads = 0
+    override suspend fun allWordLowers(): List<String> {
+        membershipQueries++
+        fullVocabularyReads++
+        return words.map { it.wordLower }.distinct()
+    }
+
     override suspend fun existingWordLowers(wordLowers: List<String>): List<String> {
         membershipQueries++
         return words.map { it.wordLower }.intersect(wordLowers.toSet()).toList()
@@ -45,6 +66,9 @@ internal class InMemoryCatalogDao(
 
     override suspend fun getWordsForDictPaged(dictKey: String, limit: Int, offset: Int): List<CatalogWordEntity> =
         words.filter { it.dictKey == dictKey }.sortedBy { it.seqIndex }.drop(offset).take(limit)
+
+    override suspend fun getWordsByLowers(dictKey: String, lowers: List<String>) =
+        words.filter { it.dictKey == dictKey && it.wordLower in lowers }
 
     override suspend fun getWordsForDictAlphabetical(dictKey: String): List<CatalogWordEntity> =
         words.filter { it.dictKey == dictKey }
@@ -60,17 +84,22 @@ internal class InMemoryCatalogDao(
         return words.filter { it.wordLower in set }.distinctBy { it.wordLower }
     }
 
+    override suspend fun searchSpellings(dictKey: String?, rawLower: String, pattern: String, limit: Int) =
+        words.filter { (dictKey == null || it.dictKey == dictKey) && it.wordLower.matchesSpelling(rawLower, pattern) }
+            .sortedWith(compareBy({ searchRank(it.wordLower, rawLower) }, { it.seqIndex }, { it.id })).take(limit)
+
+    var fullSearches = 0
     override suspend fun searchWords(
         dictKey: String?,
         rawLower: String,
-        escapedLower: String,
-        escapedRaw: String,
+        escapedRaw: String?,
         limit: Int,
     ): List<CatalogWordEntity> {
+        fullSearches++
         return words.filter { w ->
             (dictKey == null || w.dictKey == dictKey) &&
                 (w.wordLower.contains(rawLower) || w.transJson.contains(rawLower, ignoreCase = true))
-        }.take(limit)
+        }.sortedWith(compareBy({ searchRank(it.wordLower, rawLower) }, { it.seqIndex }, { it.id })).take(limit)
     }
 
     override suspend fun getWordLowersForDict(dictKey: String): List<String> {
@@ -116,6 +145,16 @@ internal class InMemoryUserDao : UserDao {
     private val scoped = MutableStateFlow<Map<Pair<String, String>, BookProgressRow>>(emptyMap())
     private val scopedDays = MutableStateFlow<Map<Pair<String, String>, BookDailyRow>>(emptyMap())
     override suspend fun allBookProgress() = scoped.value.values.toList()
+    override suspend fun learnedWordsByBook() = scoped.value.values
+        .filter { it.dictKey.isNotEmpty() && !it.progress.learnedDate.isNullOrBlank() }
+        .groupBy({ it.dictKey }, { it.progress.wordLower }).mapValues { it.value.toSet() }
+    override fun observeBookLearnedLowers(key: String) = scoped.map { rows ->
+        rows.values.filter { it.dictKey == key && !it.progress.learnedDate.isNullOrBlank() }
+            .map { it.progress.wordLower }.sorted()
+    }
+    override suspend fun learnedTimesOn(key: String, date: String) = scoped.value.values
+        .filter { it.dictKey == key && it.progress.learnedDate == date }
+        .associate { it.progress.wordLower to it.progress.learnedMillis }
     override suspend fun bookProgress(key: String) = allBookProgress().filter { it.dictKey == key }
     override suspend fun bookWord(key: String, word: String) = scoped.value[key to word]
     override suspend fun saveBookProgress(rows: List<BookProgressRow>) {
@@ -155,9 +194,15 @@ internal class InMemoryUserDao : UserDao {
         progressScans++
         return progress.values.toList()
     }
-    override fun observeLifetimeCount() = observeAllProgress().map { rows -> rows.count { !it.learnedDate.isNullOrBlank() } }
-
-    override fun observeAllProgress(): Flow<List<WordProgressEntity>> = progressFlow
+    override fun observeLifetimeCount() = progressFlow.map { rows -> rows.count { !it.learnedDate.isNullOrBlank() } }
+    override fun observeLearnedLowers() = progressFlow.map { rows ->
+        rows.filter { !it.learnedDate.isNullOrBlank() }.map { it.wordLower }.sorted()
+    }
+    override fun observeLearnedLowersByDates(dateKeys: List<String>) = progressFlow.map { rows ->
+        rows.filter { it.learnedDate in dateKeys }.map { it.wordLower }.sorted()
+    }
+    override suspend fun learnedDatesByWord() = progress.values.filter { !it.learnedDate.isNullOrBlank() }
+        .associate { it.wordLower to requireNotNull(it.learnedDate) }
     override suspend fun getProgress(wordLower: String): WordProgressEntity? = progress[wordLower]
 
     override suspend fun getAllLearnedProgress(): List<WordProgressEntity> {
@@ -242,6 +287,9 @@ internal class InMemoryUserDao : UserDao {
     override suspend fun getCustomWordsPaged(dictKey: String, limit: Int, offset: Int): List<CustomWordEntity> =
         customWords.filter { it.dictKey == dictKey }.sortedBy { it.seqIndex }.drop(offset).take(limit)
 
+    override suspend fun getCustomWordsByLowers(dictKey: String, lowers: List<String>) =
+        customWords.filter { it.dictKey == dictKey && it.wordLower in lowers }
+
     override suspend fun getAllCustomWordsForBook(dictKey: String): List<CustomWordEntity> =
         customWords.filter { it.dictKey == dictKey }.sortedBy { it.seqIndex }
 
@@ -256,8 +304,11 @@ internal class InMemoryUserDao : UserDao {
         }
     }
 
-    override suspend fun getCustomWordLowers(dictKey: String): List<String> =
-        customWords.filter { it.dictKey == dictKey }.map { it.wordLower }
+    var customLowersQueries = 0
+    override suspend fun getCustomWordLowers(dictKey: String): List<String> {
+        customLowersQueries++
+        return customWords.filter { it.dictKey == dictKey }.map { it.wordLower }
+    }
 
     override suspend fun getFirstCustomWordByLower(wordLower: String): CustomWordEntity? =
         customWords.firstOrNull { it.wordLower == wordLower }
@@ -269,17 +320,20 @@ internal class InMemoryUserDao : UserDao {
         return customWords.filter { it.wordLower in set }.distinctBy { it.wordLower }
     }
 
+    override suspend fun searchCustomSpellings(dictKey: String?, rawLower: String, pattern: String, limit: Int) =
+        customWords.filter { (dictKey == null || it.dictKey == dictKey) && it.wordLower.matchesSpelling(rawLower, pattern) }
+            .sortedWith(compareBy({ searchRank(it.wordLower, rawLower) }, { it.seqIndex }, { it.id })).take(limit)
+
     override suspend fun searchCustomWords(
         dictKey: String?,
         rawLower: String,
-        escapedLower: String,
-        escapedRaw: String,
+        escapedRaw: String?,
         limit: Int,
     ): List<CustomWordEntity> {
         return customWords.filter { w ->
             (dictKey == null || w.dictKey == dictKey) &&
                 (w.wordLower.contains(rawLower) || w.transJson.contains(rawLower, ignoreCase = true))
-        }.take(limit)
+        }.sortedWith(compareBy({ searchRank(it.wordLower, rawLower) }, { it.seqIndex }, { it.id })).take(limit)
     }
 
     override suspend fun deleteCustomWords(dictKey: String) {
@@ -310,6 +364,10 @@ internal class InMemoryUserDao : UserDao {
 
     override suspend fun getAllWordbooks(): List<WordbookEntity> = sortedWordbooks()
     override fun observeWordbooks(): Flow<List<WordbookEntity>> = wordbooksFlow
+    override fun observeWordbookCount() = wordbooksFlow.map { it.size }
+    override fun observeWordbookHeader(bookId: String) = wordbooksFlow.map { books ->
+        books.firstOrNull { it.id == bookId }?.let { WordbookHeader(it.name, it.isDefault) }
+    }
     override suspend fun getWordbook(bookId: String): WordbookEntity? = wordbooks[bookId]
 
     override suspend fun insertWordbookIgnore(entity: WordbookEntity) {
@@ -360,12 +418,15 @@ internal class InMemoryUserDao : UserDao {
     override suspend fun getWordbookIdsForWord(wordLower: String): List<String> =
         wordbookEntries.values.filter { it.wordLower == wordLower }.map { it.bookId }
 
-    override suspend fun getAllWordbookEntries(): List<WordbookEntryEntity> =
-        wordbookEntries.values.sortedWith(
+    var wordbookEntryReads = 0
+    override suspend fun getAllWordbookEntries(): List<WordbookEntryEntity> {
+        wordbookEntryReads++
+        return wordbookEntries.values.sortedWith(
             compareBy<WordbookEntryEntity> { it.bookId }
                 .thenByDescending { it.addedMillis }
                 .thenBy { it.wordLower },
         )
+    }
 
     override fun observeAllWordbookEntries(): Flow<List<WordbookEntryEntity>> =
         wordbookEntriesFlow.map { list ->

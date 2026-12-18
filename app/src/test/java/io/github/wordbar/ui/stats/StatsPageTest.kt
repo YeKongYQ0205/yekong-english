@@ -1,9 +1,9 @@
 package io.github.wordbar.ui.stats
 
-import io.github.wordbar.data.InMemoryCatalogDao
 import io.github.wordbar.data.BookLearning
-import io.github.wordbar.data.RestoreMode
+import io.github.wordbar.data.InMemoryCatalogDao
 import io.github.wordbar.data.InMemoryUserDao
+import io.github.wordbar.data.RestoreMode
 import io.github.wordbar.data.RoomWordRepository
 import io.github.wordbar.model.DailyStat
 import io.github.wordbar.model.StatsCalculator
@@ -17,6 +17,34 @@ import java.time.LocalDate
 
 // 旧备份中的汇总和可查词条可能不齐全，日历要区分缺失详情与当天没有学习。
 class StatsPageTest {
+    @Test
+    fun openingCalendarDetailsDoesNotRebuildThePlaybackQueue() = runTest {
+        val catalog = InMemoryCatalogDao()
+        val repo = RoomWordRepository(catalog, InMemoryUserDao())
+        val date = "2026-12-02"
+        repo.markWordLearned("vivid", date, 20, "CET4")
+        repo.markWordLearned("missing", date, 30, "CET4")
+        assertEquals(listOf("vivid"), repo.newWordsOn(date, "CET4").map { it.wordLower })
+        assertEquals(emptyList<String>(), repo.newWordsOn("2026-12-01", "CET4").map { it.wordLower })
+        assertEquals(0, catalog.orderReads)
+    }
+
+    @Test
+    fun dayDetailsKeepFirstBookOccurrenceAndBreakTiesInBookOrder() = runTest {
+        val repo = RoomWordRepository(InMemoryCatalogDao(), InMemoryUserDao())
+        val date = "2026-12-02"
+        val book = "custom_day"
+        val (inspect, vivid) = repo.getWordsForDict("CET4")
+        val extra = inspect.copy(word = "later", wordLower = "later")
+        repo.saveCustomBook(book, "Day", listOf(vivid, inspect, vivid.copy(word = "VIVID"), extra))
+        repo.markWordLearned("inspect", date, 10, book)
+        repo.markWordLearned("vivid", date, 10, book)
+        repo.markWordLearned("later", date, 20, book)
+        val words = repo.newWordsOn(date, book)
+        assertEquals(listOf("later", "vivid", "inspect"), words.map { it.word })
+        assertEquals(listOf(book), words.map { it.dictKey }.distinct())
+    }
+
     @Test fun longHistoryKeepsTheFullStreakAndUsesOnlySevenDaysForRecentLearning() {
         val today = LocalDate.of(2026, 12, 16)
         val days = (0L until 1095L).map { DailyStat(today.minusDays(it).toString(), learnedCount = 3) }

@@ -63,6 +63,7 @@ import androidx.compose.ui.unit.sp
 import io.github.wordbar.di.AppContainer
 import io.github.wordbar.model.WordbookIds
 import io.github.wordbar.model.WordbookMeta
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -87,7 +88,7 @@ fun WordbookPickerSheet(
     val writeMutex = remember { Mutex() }
 
     val wordbooks by remember(container) { container.wordRepository.observeWordbooks() }
-        .collectAsState(initial = emptyList())
+        .collectAsState(initial = emptyList(), context = Dispatchers.Default)
     var selectedBookIds by remember(normalizedLower) { mutableStateOf<Set<String>>(emptySet()) }
     var isLoadingMembership by remember(normalizedLower) { mutableStateOf(true) }
 
