@@ -1,0 +1,9 @@
+<!-- 圆环与中心的 Y 沿用原稿中的同一条渐变轴。 -->
+<gradient xmlns:android="http://schemas.android.com/apk/res/android"
+    android:type="linear"
+    android:startX="22"
+    android:startY="22"
+    android:endX="94"
+    android:endY="94"
+    android:startColor="#6B98EC"
+    android:endColor="#45B3A9" />

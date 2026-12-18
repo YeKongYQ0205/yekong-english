@@ -1,0 +1,4 @@
+<!-- 把 92 单位的单色图居中放进与彩色版相同的 165 单位画布。 -->
+<inset xmlns:android="http://schemas.android.com/apk/res/android"
+    android:inset="22.121212%"
+    android:drawable="@drawable/ic_stat_wordbar" />
